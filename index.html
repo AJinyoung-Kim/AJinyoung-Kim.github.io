@@ -486,7 +486,7 @@
 <div id="panel-publications" class="panel">
 <div class="page">
   <h2>Publications</h2>
-  <p class="pub-section-note">13 publications as leading author · 14 as contributing author · Full list on <a href="https://scholar.google.com/citations?hl=ko&user=LGK9LKcAAAAJ" target="_blank">Google Scholar</a>. <strong>Bold</strong> = lead author. († equal contribution)</p>
+  <p class="pub-section-note" id="pub-counts"><span id="pub-lead">13</span> published as leading author · <span id="pub-contrib">14</span> published as contributing author<span id="pub-review-wrap"> · <span id="pub-review">2</span> under review</span> · Full list on <a href="https://scholar.google.com/citations?hl=ko&user=LGK9LKcAAAAJ" target="_blank">Google Scholar</a>. <strong>Bold</strong> = lead author. († equal contribution)</p>
 
   <div class="pub-group">
     <p class="pub-group-title">Leading Author Journal Articles</p>
@@ -763,6 +763,25 @@
   // ---- show once per visit ----
   if (!get('sessionStorage', DISMISSED)) setTimeout(open, 1200);
 })();
+</script>
+<script>
+  // Publications note: count straight from the two lists. An entry with a
+  // status tag (Submitted, Under review, Accepted, ...) is not yet published.
+  (function () {
+    const groups = document.querySelectorAll('#panel-publications .pub-group');
+    if (groups.length < 2) return;
+    const tally = (g) => {
+      const items = [...g.querySelectorAll('.pub-list > li')];
+      const pending = items.filter(li => li.querySelector('.pub-tag')).length;
+      return { published: items.length - pending, pending };
+    };
+    const lead = tally(groups[0]), contrib = tally(groups[1]);
+    const pending = lead.pending + contrib.pending;
+    document.getElementById('pub-lead').textContent = lead.published;
+    document.getElementById('pub-contrib').textContent = contrib.published;
+    document.getElementById('pub-review').textContent = pending;
+    document.getElementById('pub-review-wrap').hidden = pending === 0;
+  })();
 </script>
 <script data-goatcounter="https://flycorea.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 <script>
