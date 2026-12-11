@@ -154,10 +154,11 @@ dd { margin: 0; text-align: right; font-family: var(--f-data); font-size: 13px; 
 .ea { font-family: var(--f-data); font-size: 12px; line-height: 1.6; font-variant-numeric: tabular-nums; }
 .lbl { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
 .ru + .ru { border-top: 1px dashed var(--line); padding-top: 10px; }
-.ru-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+.ru-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
 .btn-xs {
   height: 24px; padding: 0 8px; border: 1px solid var(--line); background: var(--panel);
   border-radius: 5px; cursor: pointer; font-size: 11px; font-family: var(--f-data); color: var(--ink);
+  white-space: nowrap; display: inline-flex; align-items: center;
 }
 .btn-xs:hover { border-color: var(--accent); background: var(--accent-soft); }
 .smiles {
@@ -1293,6 +1294,7 @@ function save() { try { localStorage.setItem(STORE, snapshot()); } catch (e) {} 
 function screenColor(el) { return colorOn && EL_VAR[el] ? EL_VAR[el] : 'currentColor'; }
 function renderDoc() { molG.innerHTML = renderMol(doc, { ink: 'currentColor', sw: 1.6, color: screenColor }); }
 function commit() {
+  sanitizeGroups();
   for (const id of [...selection]) if (!doc.atom(id)) selection.delete(id);
   const noteIds = new Set((doc.notes || []).map(n => n.id));
   for (const id of [...noteSel]) if (!noteIds.has(id)) noteSel.delete(id);
@@ -1447,8 +1449,8 @@ function renderAnalysis() {
     $('ruList').innerHTML = doc.groups.map((g, i) => {
       const set = new Set(g.atoms), q = formula(G, a => set.has(a.origin));
       const lbl = escXml(g.label || 'n');
-      return `<div class="ru"><div class="ru-head"><span class="lbl" style="margin:0">${doc.groups.length > 1 ? `Unit ${i + 1} ([ ]<sub><i>${lbl}</i></sub>)` : `Bracket [ ]<sub><i>${lbl}</i></sub>`}</span>
-        <span style="display:flex;gap:4px"><button class="btn-xs" data-edit-ru="${g.id}" title="Edit bracket subscript (m, n, x, y…)">Subscript: ${lbl}</button><button class="btn-xs" data-copy-ru="${g.id}" title="Copy *-terminated repeat-unit SMILES">Copy *SMILES*</button></span></div>
+      return `<div class="ru"><div class="ru-head"><span class="lbl" style="margin:0;white-space:nowrap">${doc.groups.length > 1 ? `Unit ${i + 1} · ` : ''}[&#8239;]<sub><i>${lbl}</i></sub></span>
+        <span style="display:flex;gap:4px;flex-wrap:wrap"><button class="btn-xs" data-edit-ru="${g.id}" title="Edit bracket subscript (m, n, x, y…)">Label: ${lbl}</button><button class="btn-xs" data-copy-ru="${g.id}" title="Copy *-terminated repeat-unit SMILES">Copy *SMILES*</button></span></div>
         <div class="formula small">${q.order.length ? fmtFormula(q) : '—'}</div>
         <dl style="margin-top:8px"><dt>MW per repeat unit</dt><dd>${q.mw.toFixed(2)} g/mol</dd><dt>Exact mass</dt><dd>${q.ex.toFixed(4)}</dd></dl></div>`;
     }).join('');
