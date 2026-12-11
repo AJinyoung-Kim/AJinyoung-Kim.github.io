@@ -154,6 +154,12 @@ dd { margin: 0; text-align: right; font-family: var(--f-data); font-size: 13px; 
 .ea { font-family: var(--f-data); font-size: 12px; line-height: 1.6; font-variant-numeric: tabular-nums; }
 .lbl { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
 .ru + .ru { border-top: 1px dashed var(--line); padding-top: 10px; }
+.ru-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+.btn-xs {
+  height: 24px; padding: 0 8px; border: 1px solid var(--line); background: var(--panel);
+  border-radius: 5px; cursor: pointer; font-size: 11px; font-family: var(--f-data); color: var(--ink);
+}
+.btn-xs:hover { border-color: var(--accent); background: var(--accent-soft); }
 .smiles {
   font-family: var(--f-data); font-size: 12px; line-height: 1.5; background: var(--panel);
   border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; overflow-wrap: anywhere; min-height: 36px; user-select: all;
@@ -210,8 +216,9 @@ textarea#fallback { width: 100%; min-height: 90px; font-family: var(--f-data); f
 
 .toast {
   position: fixed; left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px);
-  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
   background: var(--ink); color: var(--paper); padding: 8px 14px; border-radius: 6px; font-size: 13px; z-index: 40;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .2); pointer-events: none;
 }
 
 @media (max-width: 900px) {
@@ -236,6 +243,9 @@ textarea#fallback { width: 100%; min-height: 90px; font-family: var(--f-data); f
     <div class="actions">
       <button class="btn" id="undoBtn" title="Undo (Ctrl+Z)">Undo</button>
       <button class="btn" id="redoBtn" title="Redo (Ctrl+Shift+Z)">Redo</button>
+      <button class="btn" id="cleanBtn" title="Clean up 2D bond lengths and angles (OpenChemLib)">Clean Up</button>
+      <button class="btn" id="openBtn" title="Open a .mol, .sdf, .smi or .json project file">Open</button>
+      <input id="fileIn" type="file" accept=".mol,.sdf,.json,.smi,.txt" hidden>
       <button class="btn" id="clearBtn">Clear</button>
       <button class="btn primary" id="exportBtn">Export</button>
     </div>
@@ -315,6 +325,19 @@ textarea#fallback { width: 100%; min-height: 90px; font-family: var(--f-data); f
           <button class="tool chg" data-mode="charge" data-charge="-1" title="Add − charge" aria-label="Negative charge">⊖</button>
         </div>
       </div>
+      <div class="group">
+        <div class="group-label">Scheme</div>
+        <div class="grid2">
+          <button class="tool" data-mode="arrow" data-style="fwd" title="Reaction arrow — drag or click to place, click again to cycle style, double-click to add reagents" aria-label="Reaction arrow">
+            <svg viewBox="0 0 20 20"><path d="M3 10 H16.5 M13 6.8 L17 10 L13 13.2"/></svg>
+          </button>
+          <button class="tool" data-mode="arrow" data-style="eq" title="Equilibrium arrow (⇌) — double-click to add reagents/conditions" aria-label="Equilibrium arrow">
+            <svg viewBox="0 0 20 20"><path d="M3 8.2 H16.5 L13.6 5.7 M17 11.8 H3.5 L6.4 14.3"/></svg>
+          </button>
+          <button class="tool chg" data-mode="plus" title="Reaction + sign" aria-label="Reaction plus">+</button>
+          <button class="tool el" data-mode="text" title="Text label / caption — click sheet to place, double-click to edit" aria-label="Text caption" style="font-family:var(--f-display);font-style:italic;font-weight:500">T</button>
+        </div>
+      </div>
     </nav>
 
     <section class="sheet">
@@ -331,6 +354,8 @@ textarea#fallback { width: 100%; min-height: 90px; font-family: var(--f-data); f
           <button data-rot="180" title="Rotate 180°">180°</button>
           <button data-flip="h" title="Flip left–right (wedges are swapped so stereochemistry is kept)">Flip ↔</button>
           <button data-flip="v" title="Flip top–bottom (wedges are swapped so stereochemistry is kept)">Flip ↕</button>
+          <button data-act="alignY" title="Align selected fragments, arrows and labels horizontally">Align ↕</button>
+          <button data-act="clean" title="Clean up 2D geometry of selected structure">Clean 2D</button>
         </div>
         <div class="zoombar">
           <button id="zoomOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
@@ -346,6 +371,7 @@ textarea#fallback { width: 100%; min-height: 90px; font-family: var(--f-data); f
       <div class="card">
         <h2>Analysis</h2>
         <div class="formula" id="formula"></div>
+        <p class="note" id="genericNote" hidden>Generic labels (R, Ar, X…) are excluded from formula and mass.</p>
         <dl>
           <dt>Exact Mass</dt><dd id="exact">—</dd>
           <dt>Molecular Weight</dt><dd id="mw">—</dd>
@@ -374,11 +400,12 @@ textarea#fallback { width: 100%; min-height: 90px; font-family: var(--f-data); f
       </div>
 
       <div class="card">
-        <h2>SMILES</h2>
+        <h2>SMILES &amp; MOL</h2>
         <div class="smiles" id="smiles"></div>
-        <p class="note" id="stereoNote" hidden>Wedge and hash bonds are drawn but not encoded in this SMILES.</p>
+        <p class="note" id="stereoNote" hidden>Wavy bonds indicate unspecified stereochemistry.</p>
         <div class="row">
           <button class="btn" id="copySmiles">Copy SMILES</button>
+          <button class="btn" id="copyMol2">Copy MOL</button>
           <button class="btn" id="copySvg2">Copy SVG</button>
         </div>
         <div class="lbl" style="margin:4px 0 0">Draw from SMILES</div>
@@ -386,25 +413,27 @@ textarea#fallback { width: 100%; min-height: 90px; font-family: var(--f-data); f
           <input id="smilesIn" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. CC(=O)Oc1ccccc1C(=O)O">
           <button class="btn" id="smilesGo">Draw</button>
         </div>
-        <p class="note">You can also paste a SMILES straight onto the sheet with <kbd>Ctrl</kbd>+<kbd>V</kbd>. Use <kbd>*</kbd> for polymer ends; two of them get brackets automatically. 2D layout of imported SMILES by <a href="https://github.com/cheminfo/openchemlib-js" target="_blank" rel="noopener" style="color:inherit">OpenChemLib</a>.</p>
+        <p class="note">Paste a SMILES or MOL (V2000) block onto the sheet with <kbd>Ctrl</kbd>+<kbd>V</kbd>, or use <b>Open</b> for <code>.mol</code> / <code>.json</code> files. Use <kbd>*</kbd> for polymer ends. 2D layout by <a href="https://github.com/cheminfo/openchemlib-js" target="_blank" rel="noopener" style="color:inherit">OpenChemLib</a>.</p>
       </div>
 
       <div class="card">
         <h2>Display</h2>
         <label class="switch"><input type="checkbox" id="colorToggle" checked> Color heteroatoms (CPK)</label>
+        <label class="switch"><input type="checkbox" id="darkToggle"> Dark theme</label>
       </div>
 
       <div class="card">
         <h2>Shortcuts</h2>
         <div class="keys">
           <div>Hover atom</div><div><kbd>C</kbd> <kbd>N</kbd> <kbd>O</kbd> <kbd>S</kbd> <kbd>P</kbd> <kbd>F</kbd> <kbd>H</kbd> <kbd>I</kbd>, <kbd>L</kbd> Cl, <kbd>B</kbd> Br, <kbd>*</kbd>, <kbd>+</kbd> <kbd>−</kbd></div>
-          <div>Type a label</div><div>hover an atom and press <kbd>Enter</kbd> (OMe, CF3, Ph…)</div>
-          <div>Hover bond</div><div><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> order</div>
+          <div>Type a label</div><div>hover atom + <kbd>Enter</kbd> (COOH, OBn, CF3, R1, Ar…)</div>
+          <div>Brackets</div><div>double-click <kbd>[ ]n</kbd> to set copolymer label (m, n, x, y…)</div>
+          <div>Hover bond</div><div><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> order (<kbd>2</kbd> again flips double-bond side)</div>
           <div>Clipboard</div><div><kbd>Ctrl</kbd>+<kbd>C</kbd> <kbd>X</kbd> <kbd>V</kbd>, <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicate</div>
           <div>View</div><div>wheel zoom, <kbd>Space</kbd>+drag pan, <kbd>0</kbd> fit</div>
           <div>Rotate</div><div>drag the round handle above a selection, or <kbd>R</kbd> / <kbd>Shift</kbd>+<kbd>R</kbd> (15°)</div>
           <div>Free angle</div><div>hold <kbd>Shift</kbd> while dragging</div>
-          <div>Tools</div><div><kbd>V</kbd> select, <kbd>E</kbd> eraser, <kbd>W</kbd> wedge</div>
+          <div>Tools</div><div><kbd>V</kbd> / <kbd>Esc</kbd> select, <kbd>E</kbd> eraser, <kbd>W</kbd> wedge</div>
           <div>History</div><div><kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></div>
         </div>
       </div>
@@ -415,17 +444,22 @@ textarea#fallback { width: 100%; min-height: 90px; font-family: var(--f-data); f
 <div class="modal" id="exportModal" hidden>
   <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
-      <h2 id="exportTitle">Export structure</h2>
+      <h2 id="exportTitle">Export &amp; save</h2>
       <button class="btn" id="closeExport">Close</button>
     </div>
     <div class="preview" id="previewBox"><img id="pngOut" alt="Exported structure"></div>
-    <p class="hint">PNG is rendered at 3× for slides and papers. SVG stays editable in Illustrator, Inkscape or PowerPoint.</p>
+    <p class="hint">PNG is rendered at 3× for slides and papers. SVG stays editable in Illustrator/PowerPoint. MOL (V2000) opens in ChemDraw, RDKit &amp; MestreNova. JSON saves your full editable Kekulé Pad sheet.</p>
     <label class="switch"><input type="checkbox" id="whiteBg" checked> White background</label>
     <div class="row">
       <button class="btn primary" id="dlPng">Download PNG</button>
       <button class="btn" id="dlSvg">Download SVG</button>
+      <button class="btn" id="dlMol">Download MOL</button>
+      <button class="btn" id="dlJson">Save Project (.json)</button>
+    </div>
+    <div class="row">
       <button class="btn" id="copyPng">Copy PNG</button>
       <button class="btn" id="copySvg">Copy SVG</button>
+      <button class="btn" id="copyMol">Copy MOL</button>
       <button class="btn" id="copySmiles2">Copy SMILES</button>
     </div>
     <div id="fallbackWrap" hidden>
@@ -447,12 +481,14 @@ const AVG = { H:1.008, B:10.81, C:12.011, N:14.007, O:15.999, F:18.998, Si:28.08
 const MONO = { H:1.007825, B:11.009305, C:12, N:14.003074, O:15.994915, F:18.998403, Si:27.976927, P:30.973762, S:31.972071, Cl:34.968853, Br:78.918338, I:126.904473 };
 const ALL_EL = ['H','B','C','N','O','F','Si','P','S','Cl','Br','I'];
 const ORG = new Set(['B','C','N','O','P','S','F','Cl','Br','I']);
+const ATOMIC_NO = { H:1, B:5, C:6, N:7, O:8, F:9, Si:14, P:15, S:16, Cl:17, Br:35, I:53 };
+const escXml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 let measure = (t, size) => t.length * size * 0.6;
 const setMeasure = fn => { measure = fn; };
 const f = n => Math.round(n * 100) / 100;
 
 class Mol {
-  constructor(atoms = [], bonds = [], groups = []) { this.atoms = atoms; this.bonds = bonds; this.groups = groups; this._adj = null; }
+  constructor(atoms = [], bonds = [], groups = [], notes = []) { this.atoms = atoms; this.bonds = bonds; this.groups = groups; this.notes = notes; this._adj = null; }
   touch() { this._adj = null; }
   adjMap() {
     if (this._adj) return this._adj;
@@ -502,12 +538,25 @@ function parseFrag(s) {
 const ABBR = {
   Me: { s: 'C' }, Et: { s: 'CC' }, nPr: { s: 'CCC' }, iPr: { s: 'C(C)C' }, nBu: { s: 'CCCC' }, tBu: { s: 'C(C)(C)C' },
   Ph: { s: 'C1=CC=CC=C1' }, Bn: { s: 'CC1=CC=CC=C1' }, CF3: { s: 'C(F)(F)F', l: 'F3C' },
-  OMe: { s: 'OC', l: 'MeO' }, OEt: { s: 'OCC', l: 'EtO' }, Ac: { s: 'C(=O)C' }, OAc: { s: 'OC(=O)C', l: 'AcO' },
-  CO2H: { s: 'C(=O)O', l: 'HO2C' }, CO2Me: { s: 'C(=O)OC', l: 'MeO2C' }, CN: { s: 'C#N', l: 'NC' },
-  NO2: { s: '[N+](=O)[O-]', l: 'O2N' }, SO3H: { s: 'S(=O)(=O)O', l: 'HO3S' }, Boc: { s: 'C(=O)OC(C)(C)C' }, TMS: { s: '[Si](C)(C)C' },
+  OMe: { s: 'OC', l: 'MeO' }, OEt: { s: 'OCC', l: 'EtO' }, OBn: { s: 'OCC1=CC=CC=C1', l: 'BnO' }, OPh: { s: 'OC1=CC=CC=C1', l: 'PhO' },
+  Ac: { s: 'C(=O)C' }, OAc: { s: 'OC(=O)C', l: 'AcO' }, CHO: { s: 'C=O', l: 'OHC' },
+  CO2H: { s: 'C(=O)O', l: 'HO2C' }, CO2Me: { s: 'C(=O)OC', l: 'MeO2C' }, CO2Et: { s: 'C(=O)OCC', l: 'EtO2C' }, CONH2: { s: 'C(=O)N', l: 'H2NOC' },
+  CN: { s: 'C#N', l: 'NC' }, NO2: { s: '[N+](=O)[O-]', l: 'O2N' }, SO3H: { s: 'S(=O)(=O)O', l: 'HO3S' },
+  NHAc: { s: 'NC(=O)C', l: 'AcHN' }, NHBoc: { s: 'NC(=O)OC(C)(C)C', l: 'BocHN' }, NMe2: { s: 'N(C)C', l: 'Me2N' }, NEt2: { s: 'N(CC)CC', l: 'Et2N' },
+  OTs: { s: 'OS(=O)(=O)C1=CC=C(C)C=C1', l: 'TsO' }, OTf: { s: 'OS(=O)(=O)C(F)(F)F', l: 'TfO' }, OMs: { s: 'OS(=O)(=O)C', l: 'MsO' },
+  Boc: { s: 'C(=O)OC(C)(C)C' }, TMS: { s: '[Si](C)(C)C' }, OTBS: { s: 'O[Si](C)(C)C(C)(C)C', l: 'TBSO' },
+};
+const ABBR_ALIAS = {
+  cooh: 'CO2H', hooc: 'CO2H', coome: 'CO2Me', meooc: 'CO2Me', cooet: 'CO2Et', etooc: 'CO2Et',
+  c6h5: 'Ph', cho: 'CHO', ohc: 'CHO', conh2: 'CONH2', h2noc: 'CONH2',
+  nhac: 'NHAc', achn: 'NHAc', nhboc: 'NHBoc', bochn: 'NHBoc', nme2: 'NMe2', me2n: 'NMe2', net2: 'NEt2', et2n: 'NEt2',
+  obn: 'OBn', bno: 'OBn', oph: 'OPh', pho: 'OPh', ots: 'OTs', tso: 'OTs', otf: 'OTf', tfo: 'OTf', oms: 'OMs', mso: 'OMs',
+  otbs: 'OTBS', tbso: 'OTBS', sime3: 'TMS', ho: 'O', h2n: 'N', nh2: 'N', hs: 'S', sh: 'S', oh: 'O',
 };
 for (const k in ABBR) ABBR[k].frag = parseFrag(ABBR[k].s);
 const isAbbr = el => Object.prototype.hasOwnProperty.call(ABBR, el);
+const GENERIC_RE = /^(R\d*['′]*|Ar\d*|X\d*|Y|Z|Hal|Pg|Lg)$/;
+const isGeneric = el => GENERIC_RE.test(el);
 
 function valenceAdj(el, c) {
   if (el === 'C' || el === 'Si' || el === 'H') return -Math.abs(c);
@@ -515,13 +564,14 @@ function valenceAdj(el, c) {
   return c;
 }
 function implicitH(m, a) {
-  if (isAbbr(a.el) || a.el === '*' || a.el === 'H') return 0;
+  if (isAbbr(a.el) || isGeneric(a.el) || a.el === '*' || a.el === 'H') return 0;
   const vals = VAL[a.el]; if (!vals) return 0;
   const sum = m.bondSum(a), adj = valenceAdj(a.el, a.charge || 0);
   for (const v of vals) if (v + adj >= sum) return v + adj - sum;
   return 0;
 }
 function overValent(m, a) {
+  if (isGeneric(a.el)) return false;
   if (isAbbr(a.el) || a.el === '*') return m.bondSum(a) > 1;
   const vals = VAL[a.el]; if (!vals) return false;
   return m.bondSum(a) > Math.max(...vals) + valenceAdj(a.el, a.charge || 0);
@@ -531,12 +581,29 @@ function overValent(m, a) {
 function chemGraph(m) {
   const atoms = [], bonds = []; let nid = -1;
   for (const a of m.atoms) {
-    if (!isAbbr(a.el)) { atoms.push({ id: a.id, el: a.el, charge: a.charge || 0, origin: a.id }); continue; }
+    if (!isAbbr(a.el)) { atoms.push({ id: a.id, el: a.el, charge: a.charge || 0, x: a.x || 0, y: a.y || 0, origin: a.id }); continue; }
     const fr = ABBR[a.el].frag, ids = fr.atoms.map((_, k) => k === 0 ? a.id : nid--);
-    fr.atoms.forEach((fa, k) => atoms.push({ id: ids[k], el: fa.el, charge: fa.charge, origin: a.id }));
-    fr.bonds.forEach(([x, y, o]) => bonds.push({ id: 'f' + ids[x] + '_' + ids[y], a: ids[x], b: ids[y], order: o }));
+    const nb = m.nbrs(a)[0], baseAng = nb ? Math.atan2(a.y - nb.y, a.x - nb.x) : 0;
+    const coords = fr.atoms.map((_, k) => k === 0 ? { x: a.x || 0, y: a.y || 0, a: baseAng } : null);
+    const adjF = fr.atoms.map(() => []);
+    fr.bonds.forEach(([u, v]) => { adjF[u].push(v); adjF[v].push(u); });
+    const q = [0];
+    while (q.length) {
+      const u = q.shift(), kids = adjF[u].filter(v => !coords[v]);
+      kids.forEach((v, idx) => {
+        const off = kids.length === 1 ? (u % 2 ? 0.52 : -0.52) : (idx - (kids.length - 1) / 2) * 1.1;
+        const th = coords[u].a + (u === 0 && kids.length === 1 ? 0 : off);
+        coords[v] = { x: coords[u].x + Math.cos(th) * L * 0.72, y: coords[u].y + Math.sin(th) * L * 0.72, a: th };
+        q.push(v);
+      });
+    }
+    fr.atoms.forEach((fa, k) => {
+      const c = coords[k] || { x: (a.x || 0) + k * 12, y: a.y || 0 };
+      atoms.push({ id: ids[k], el: fa.el, charge: fa.charge, x: c.x, y: c.y, origin: a.id });
+    });
+    fr.bonds.forEach(([x, y, o]) => bonds.push({ id: 'f' + ids[x] + '_' + ids[y], a: ids[x], b: ids[y], order: o, stereo: '' }));
   }
-  for (const b of m.bonds) bonds.push({ id: b.id, a: b.a, b: b.b, order: b.order });
+  for (const b of m.bonds) bonds.push({ id: b.id, a: b.a, b: b.b, order: b.order, stereo: b.stereo || '' });
   return new Mol(atoms, bonds, []);
 }
 function hillOrder(counts) {
@@ -545,18 +612,19 @@ function hillOrder(counts) {
   return els.sort();
 }
 function formula(G, filter = () => true) {
-  const counts = {}; let charge = 0;
+  const counts = {}; let charge = 0, generic = 0;
   for (const a of G.atoms) {
     if (!filter(a)) continue;
     charge += a.charge || 0;
     if (a.el === '*') continue;
+    if (isGeneric(a.el)) { generic++; continue; }
     counts[a.el] = (counts[a.el] || 0) + 1;
     const h = implicitH(G, a); if (h) counts.H = (counts.H || 0) + h;
   }
   const order = hillOrder(counts);
   let mw = 0, ex = 0;
   for (const e of order) { mw += counts[e] * (AVG[e] || 0); ex += counts[e] * (MONO[e] || 0); }
-  return { counts, order, charge, mw, ex };
+  return { counts, order, charge, mw, ex, generic };
 }
 function components(m) {
   const seen = new Set(), comps = [];
@@ -571,16 +639,54 @@ function components(m) {
 
 /* SMILES writer (Kekulé form, no stereo) */
 function chargeStr(c) { if (!c) return ''; const k = Math.abs(c); return (k > 1 ? k : '') + (c > 0 ? '+' : '−'); }
-function atomStr(m, a) {
-  if (a.el === '*') return '*';
+function atomStr(m, a, chTag = '') {
+  if (a.el === '*' || isGeneric(a.el)) return '*';
   const h = implicitH(m, a);
-  if (ORG.has(a.el) && !a.charge && !overValent(m, a)) return a.el;
-  let s = '[' + a.el;
+  if (!chTag && ORG.has(a.el) && !a.charge && !overValent(m, a)) return a.el;
+  let s = '[' + a.el + chTag;
   if (h) s += 'H' + (h > 1 ? h : '');
   if (a.charge) { const k = Math.abs(a.charge); s += (a.charge > 0 ? '+' : '-') + (k > 1 ? k : ''); }
   return s + ']';
 }
 const bondSym = b => b.order === 2 ? '=' : b.order === 3 ? '#' : '';
+function chiralTag(m, a, fromAtom, closBonds, kidList) {
+  if (!['C', 'Si', 'N', 'P', 'S'].includes(a.el) || a.x == null || a.y == null) return '';
+  const h = implicitH(m, a);
+  if (h > 1 || m.bondSum(a) !== m.deg(a)) return '';
+  const inc = m.adj(a);
+  if (!inc.some(x => x.bond.order === 1 && (x.bond.stereo === 'w' || x.bond.stereo === 'h'))) return '';
+  if (inc.some(x => x.bond.stereo === 'y')) return '';
+  const seq = [];
+  if (fromAtom) seq.push(fromAtom);
+  if (h === 1) seq.push('H');
+  for (const b of closBonds) seq.push(m.atom(b.a === a.id ? b.b : b.a));
+  for (const c of kidList) seq.push(c.o);
+  if (seq.length !== 4) return '';
+  let sx = 0, sy = 0, sz = 0;
+  const raw = seq.map(nb => {
+    if (nb === 'H' || !nb) return null;
+    const dx = nb.x - a.x, dy = -(nb.y - a.y), len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len;
+    const b = m.bondBetween(a, nb);
+    let uz = 0;
+    if (b && b.order === 1) {
+      if (b.stereo === 'w') uz = b.a === a.id ? 1 : -0.5;
+      else if (b.stereo === 'h') uz = b.a === a.id ? -1 : 0.5;
+    }
+    sx += ux; sy += uy; sz += uz;
+    return [ux, uy, uz];
+  });
+  const vecs = raw.map(v => v || (Math.abs(sz) > 0.1 ? [0, 0, -Math.sign(sz)] : [-sx, -sy, 0]));
+  const [v0, v1, v2, v3] = vecs;
+  const u1 = [v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2]];
+  const u2 = [v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2]];
+  const u3 = [v3[0] - v0[0], v3[1] - v0[1], v3[2] - v0[2]];
+  const det = u1[0] * (u2[1] * u3[2] - u2[2] * u3[1])
+            - u1[1] * (u2[0] * u3[2] - u2[2] * u3[0])
+            + u1[2] * (u2[0] * u3[1] - u2[1] * u3[0]);
+  if (Math.abs(det) < 0.04) return '';
+  return det < 0 ? '@' : '@@';
+}
 function toSmiles(m) {
   const parts = [];
   for (const comp of components(m)) {
@@ -599,19 +705,133 @@ function toSmiles(m) {
     const digitOf = new Map(), used = new Set();
     const alloc = () => { let d = 1; while (used.has(d)) d++; used.add(d); return d; };
     const ds = d => d < 10 ? String(d) : '%' + d;
-    const write = a => {
-      let s = atomStr(m, a);
-      for (const b of clos.get(a.id) || []) {
+    const write = (a, fromAtom) => {
+      const cb = clos.get(a.id) || [], ch = kids.get(a.id);
+      let s = atomStr(m, a, chiralTag(m, a, fromAtom, cb, ch));
+      for (const b of cb) {
         if (digitOf.has(b.id)) { const d = digitOf.get(b.id); s += ds(d); used.delete(d); }
         else { const d = alloc(); digitOf.set(b.id, d); s += bondSym(b) + ds(d); }
       }
-      const ch = kids.get(a.id);
-      ch.forEach((c, i) => { const part = bondSym(c.bond) + write(c.o); s += i < ch.length - 1 ? `(${part})` : part; });
+      ch.forEach((c, i) => { const part = bondSym(c.bond) + write(c.o, a); s += i < ch.length - 1 ? `(${part})` : part; });
       return s;
     };
-    parts.push(write(start));
+    parts.push(write(start, null));
   }
   return parts.join('.');
+}
+function repeatUnitSmiles(m, g) {
+  const set = new Set(g.atoms);
+  const subAtoms = m.atoms.filter(a => set.has(a.id)).map(a => ({ ...a }));
+  if (!subAtoms.length) return '';
+  const subBonds = []; let sid = -10000;
+  for (const b of m.bonds) {
+    const ia = set.has(b.a), ib = set.has(b.b);
+    if (ia && ib) subBonds.push({ ...b });
+    else if (ia !== ib) {
+      const inn = m.atom(ia ? b.a : b.b), out = m.atom(ia ? b.b : b.a);
+      if (inn && out) {
+        const id = sid--;
+        subAtoms.push({ id, el: '*', x: out.x, y: out.y, charge: 0 });
+        subBonds.push({ id: sid--, a: inn.id, b: id, order: b.order, stereo: '' });
+      }
+    }
+  }
+  return toSmiles(chemGraph(new Mol(subAtoms, subBonds)));
+}
+
+/* MOL V2000 writer & reader */
+function toMolfile(m) {
+  const G = chemGraph(m);
+  if (!G.atoms.length) return '';
+  const xs = G.atoms.map(a => a.x), ys = G.atoms.map(a => a.y);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const sc = 1.54 / L;
+  const idxOf = new Map(G.atoms.map((a, i) => [a.id, i + 1]));
+  const lines = ['Kekule Pad', '  KekulePad         2D', ''];
+  lines.push(String(G.atoms.length).padStart(3, ' ') + String(G.bonds.length).padStart(3, ' ') + '  0  0  0  0  0  0  0  0999 V2000');
+  const chgs = [];
+  G.atoms.forEach((a, i) => {
+    const x = ((a.x - cx) * sc).toFixed(4).padStart(10, ' ');
+    const y = (-(a.y - cy) * sc).toFixed(4).padStart(10, ' ');
+    const sym = (isGeneric(a.el) ? 'R' : a.el).slice(0, 3).padEnd(3, ' ');
+    const c = a.charge || 0;
+    const cc = c === 1 ? 3 : c === 2 ? 2 : c === 3 ? 1 : c === -1 ? 5 : c === -2 ? 6 : c === -3 ? 7 : 0;
+    if (c) chgs.push([i + 1, c]);
+    lines.push(`${x}${y}    0.0000 ${sym} 0${String(cc).padStart(3, ' ')}  0  0  0  0  0  0  0  0  0  0`);
+  });
+  for (const b of G.bonds) {
+    const i1 = idxOf.get(b.a), i2 = idxOf.get(b.b);
+    if (!i1 || !i2) continue;
+    const st = b.order === 1 ? (b.stereo === 'w' ? 1 : b.stereo === 'h' ? 6 : b.stereo === 'y' ? 4 : 0) : 0;
+    lines.push(String(i1).padStart(3, ' ') + String(i2).padStart(3, ' ') + String(b.order).padStart(3, ' ') + String(st).padStart(3, ' ') + '  0  0  0');
+  }
+  for (let i = 0; i < chgs.length; i += 8) {
+    const sub = chgs.slice(i, i + 8);
+    lines.push('M  CHG' + String(sub.length).padStart(3, ' ') + sub.map(([k, v]) => String(k).padStart(4, ' ') + String(v).padStart(4, ' ')).join(''));
+  }
+  lines.push('M  END');
+  return lines.join('\n');
+}
+function parseMolfile(text, newId) {
+  const lines = text.split(/\r?\n/);
+  const vi = lines.findIndex(l => l.includes('V2000'));
+  if (vi < 0) return null;
+  const cl = lines[vi];
+  const nA = parseInt(cl.slice(0, 3), 10), nB = parseInt(cl.slice(3, 6), 10);
+  if (!Number.isFinite(nA) || !Number.isFinite(nB) || nA <= 0) return null;
+  const rawA = [];
+  const chgMap = { 1: 3, 2: 2, 3: 1, 5: -1, 6: -2, 7: -3 };
+  for (let i = 0; i < nA; i++) {
+    const ln = lines[vi + 1 + i]; if (!ln) return null;
+    const x = parseFloat(ln.slice(0, 10)), y = -parseFloat(ln.slice(10, 20));
+    const sym = ln.slice(31, 34).trim();
+    const cc = parseInt(ln.slice(36, 39), 10) || 0;
+    let el = 'C';
+    if (sym === '*' || sym === 'A') el = '*';
+    else if (sym === 'R#' || sym === 'R') el = 'R';
+    else if (sym) {
+      const norm = sym[0].toUpperCase() + sym.slice(1).toLowerCase();
+      el = ALL_EL.includes(norm) ? norm : isGeneric(sym) ? sym : 'C';
+    }
+    rawA.push({ x: Number.isFinite(x) ? x : 0, y: Number.isFinite(y) ? y : 0, el, charge: chgMap[cc] || 0 });
+  }
+  const rawB = [];
+  for (let i = 0; i < nB; i++) {
+    const ln = lines[vi + 1 + nA + i]; if (!ln) break;
+    const a1 = parseInt(ln.slice(0, 3), 10) - 1, a2 = parseInt(ln.slice(3, 6), 10) - 1;
+    const ord = parseInt(ln.slice(6, 9), 10) || 1, st = parseInt(ln.slice(9, 12), 10) || 0;
+    if (a1 >= 0 && a1 < nA && a2 >= 0 && a2 < nA && a1 !== a2) {
+      rawB.push({ a1, a2, order: ord === 4 ? 1 : Math.min(3, Math.max(1, ord)), arom: ord === 4, stereo: st === 1 ? 'w' : st === 6 ? 'h' : st === 4 ? 'y' : '' });
+    }
+  }
+  let hasMChg = false;
+  for (let i = vi + 1 + nA + nB; i < lines.length; i++) {
+    const ln = lines[i];
+    if (ln.startsWith('M  END')) break;
+    if (ln.startsWith('M  CHG')) {
+      if (!hasMChg) { rawA.forEach(a => { a.charge = 0; }); hasMChg = true; }
+      const cnt = parseInt(ln.slice(6, 9), 10) || 0;
+      for (let k = 0; k < cnt; k++) {
+        const ai = parseInt(ln.slice(9 + k * 8, 13 + k * 8), 10) - 1;
+        const cv = parseInt(ln.slice(13 + k * 8, 17 + k * 8), 10) || 0;
+        if (rawA[ai]) rawA[ai].charge = cv;
+      }
+    }
+  }
+  let blSum = 0, blCnt = 0;
+  for (const b of rawB) { const d = Math.hypot(rawA[b.a1].x - rawA[b.a2].x, rawA[b.a1].y - rawA[b.a2].y); if (d > 1e-3) { blSum += d; blCnt++; } }
+  const sc = L / (blCnt ? blSum / blCnt : 1.54);
+  const atoms = rawA.map(a => ({ id: newId(), el: a.el, x: a.x * sc, y: a.y * sc, charge: a.charge }));
+  const bonds = rawB.map(b => ({ id: newId(), a: atoms[b.a1].id, b: atoms[b.a2].id, order: b.order, stereo: b.stereo, _arom: b.arom }));
+  if (bonds.some(b => b._arom)) {
+    const tmp = new Mol(atoms, bonds);
+    for (const bd of bonds) if (bd._arom) {
+      const x = tmp.atom(bd.a), y = tmp.atom(bd.b);
+      if (!tmp.hasMulti(x) && !tmp.hasMulti(y) && implicitH(tmp, x) > 0 && implicitH(tmp, y) > 0) { bd.order = 2; tmp.touch(); }
+    }
+  }
+  bonds.forEach(b => { delete b._arom; });
+  return { atoms, bonds };
 }
 
 /* templates: 2D coordinates generated offline (OpenChemLib layout, CF3 collapsed) and checked against formulas */
@@ -663,7 +883,7 @@ function ringCenterFor(m, b) {
   }
   return null;
 }
-function doubleSide(m, b, a1, a2, nx, ny) {
+function doubleAutoSide(m, b, a1, a2, nx, ny) {
   const rc = ringCenterFor(m, b);
   if (rc) { const d = (rc.x - (a1.x + a2.x) / 2) * nx + (rc.y - (a1.y + a2.y) / 2) * ny; if (Math.abs(d) > 1) return d > 0 ? 1 : -1; }
   let s = 0;
@@ -673,8 +893,17 @@ function doubleSide(m, b, a1, a2, nx, ny) {
   if (m.deg(a1) === 1 || m.deg(a2) === 1) return 0;
   return 1;
 }
+function doubleSide(m, b, a1, a2, nx, ny) {
+  if (b.side === -1 || b.side === 0 || b.side === 1) return b.side;
+  return doubleAutoSide(m, b, a1, a2, nx, ny);
+}
 
 /* polymer brackets */
+function groupCrossingCount(m, atoms) {
+  const set = new Set(atoms); let n = 0;
+  for (const b of m.bonds) if (set.has(b.a) !== set.has(b.b)) n++;
+  return n;
+}
 function groupGeometry(m, g) {
   const set = new Set(g.atoms), cross = [], brackets = [];
   for (const b of m.bonds) {
@@ -682,25 +911,25 @@ function groupGeometry(m, g) {
     if (ia !== ib) { const inn = m.atom(ia ? b.a : b.b), out = m.atom(ia ? b.b : b.a); if (inn && out) cross.push({ b, inn, out }); }
   }
   let nPos = null;
-  if (cross.length) {
+  if (cross.length >= 2) {
     let right = null;
     for (const c of cross) {
       const dx = c.out.x - c.inn.x, dy = c.out.y - c.inn.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
-      const t = c.out.el === '*' ? 0.55 : 0.5, mx = c.inn.x + dx * t, my = c.inn.y + dy * t, h = L * 0.6;
-      const br = { p1: { x: mx - uy * h, y: my + ux * h }, p2: { x: mx + uy * h, y: my - ux * h }, hx: -ux * 5, hy: -uy * 5, mx, ux };
+      const t = c.out.el === '*' ? 0.62 : 0.52, mx = c.inn.x + dx * t, my = c.inn.y + dy * t, h = L * 0.46;
+      const br = { p1: { x: mx - uy * h, y: my + ux * h }, p2: { x: mx + uy * h, y: my - ux * h }, hx: -ux * 4.5, hy: -uy * 4.5, mx, my, ux, uy };
       brackets.push(br);
-      if (!right || mx > right.mx) right = br;
+      if (!right || mx > right.mx || (Math.abs(mx - right.mx) < 6 && my > right.my)) right = br;
     }
-    const low = right.p1.y > right.p2.y ? right.p1 : right.p2;
-    nPos = { x: low.x + (right.ux >= 0 ? 3 : -11), y: low.y + 10 };
-  } else {
+    const low = right.p1.y >= right.p2.y ? right.p1 : right.p2;
+    nPos = { x: low.x + (right.ux >= -0.2 ? 4 : -11), y: low.y + 10 };
+  } else if (cross.length === 0) {
     const at = g.atoms.map(id => m.atom(id)).filter(Boolean);
     if (!at.length) return { cross, brackets, nPos: null };
     const xs = at.map(a => a.x), ys = at.map(a => a.y), pad = 16;
     const x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad;
-    brackets.push({ p1: { x: x0, y: y0 }, p2: { x: x0, y: y1 }, hx: 5, hy: 0, mx: x0, ux: -1 });
-    brackets.push({ p1: { x: x1, y: y0 }, p2: { x: x1, y: y1 }, hx: -5, hy: 0, mx: x1, ux: 1 });
-    nPos = { x: x1 + 3, y: y1 + 10 };
+    brackets.push({ p1: { x: x0, y: y0 }, p2: { x: x0, y: y1 }, hx: 5, hy: 0, mx: x0, my: (y0 + y1) / 2, ux: -1, uy: 0 });
+    brackets.push({ p1: { x: x1, y: y0 }, p2: { x: x1, y: y1 }, hx: -5, hy: 0, mx: x1, my: (y0 + y1) / 2, ux: 1, uy: 0 });
+    nPos = { x: x1 + 4, y: y1 + 10 };
   }
   return { cross, brackets, nPos };
 }
@@ -712,7 +941,7 @@ function tokenize(label) {
   if (m0) { out.push({ t: m0[1], kind: 'pre' }); i = 1; }
   while (i < label.length) {
     if (/\d/.test(label[i])) { let j = i; while (j < label.length && /\d/.test(label[j])) j++; out.push({ t: label.slice(i, j), kind: 'sub' }); i = j; }
-    else { let j = i + 1; while (j < label.length && /[a-z]/.test(label[j])) j++; out.push({ t: label.slice(i, j), kind: 'txt' }); i = j; }
+    else { let j = i + 1; while (j < label.length && /[a-z'′]/.test(label[j])) j++; out.push({ t: label.slice(i, j).replace(/'/g, '′'), kind: 'txt' }); i = j; }
   }
   return out;
 }
@@ -724,11 +953,11 @@ function labelLayout(m, a, hidden) {
   if (d) { let sx = 0; for (const n of m.nbrs(a)) { const l = Math.hypot(n.x - a.x, n.y - a.y) || 1; sx += (n.x - a.x) / l; } left = sx > 0.3; }
   else left = ['O', 'S', 'F', 'Cl', 'Br', 'I'].includes(a.el);
   let toks, anchor, mode;
-  if (isAbbr(a.el)) {
-    const ab = ABBR[a.el], useL = left && ab.l;
+  if (isAbbr(a.el) || isGeneric(a.el)) {
+    const ab = ABBR[a.el], useL = left && ab && ab.l;
     toks = tokenize(useL ? ab.l : a.el);
     const txt = toks.map((t, i) => t.kind === 'txt' ? i : -1).filter(i => i >= 0);
-    if (useL) { anchor = txt[txt.length - 1]; mode = 'last'; } else { anchor = txt[0]; mode = 'first'; }
+    if (useL) { anchor = txt[txt.length - 1]; mode = 'last'; } else { anchor = txt[0]; mode = isGeneric(a.el) && toks.length === 1 && toks[0].t.length <= 2 ? 'whole' : 'first'; }
   } else {
     const h = implicitH(m, a), main = { t: a.el, kind: 'txt' };
     const hs = h > 0 ? [{ t: 'H', kind: 'txt' }].concat(h > 1 ? [{ t: String(h), kind: 'sub' }] : []) : [];
@@ -783,6 +1012,60 @@ function bondSvg(m, b, rad, o) {
   const g = len * 0.15;
   return line(t1, t2, 0) + line(r1 ? t1 : g, r2 ? t2 : len - g, side * 5.6);
 }
+function chemTspans(str, subSize) {
+  const parts = []; let last = 0, shifted = false;
+  const re = /([A-Za-z)\]])(\d+)/g; let m;
+  while ((m = re.exec(str)) !== null) {
+    const pre = str.slice(last, m.index + 1);
+    if (pre) { parts.push(shifted ? `<tspan dy="-3">${escXml(pre)}</tspan>` : escXml(pre)); shifted = false; }
+    parts.push(`<tspan dy="${shifted ? 0 : 3}" font-size="${f(subSize)}">${m[2]}</tspan>`);
+    shifted = true; last = m.index + m[0].length;
+  }
+  const rest = str.slice(last);
+  if (rest) parts.push(shifted ? `<tspan dy="-3">${escXml(rest)}</tspan>` : escXml(rest));
+  return parts.join('');
+}
+function noteSvg(nt, o, ff) {
+  if (nt.kind === 'plus') {
+    const r = 5.5;
+    return `<g style="stroke:${o.ink};stroke-width:${o.sw};stroke-linecap:round"><line x1="${f(nt.x - r)}" y1="${f(nt.y)}" x2="${f(nt.x + r)}" y2="${f(nt.y)}"/><line x1="${f(nt.x)}" y1="${f(nt.y - r)}" x2="${f(nt.x)}" y2="${f(nt.y + r)}"/></g>`;
+  }
+  if (nt.kind === 'text') {
+    return `<text x="${f(nt.x)}" y="${f(nt.y + 5)}" font-size="${f(FONT * 0.92)}" ${ff} text-anchor="middle" style="fill:${o.ink}">${chemTspans(nt.text || '', FONT * 0.68)}</text>`;
+  }
+  if (nt.kind === 'arrow') {
+    const dx = nt.x2 - nt.x1, dy = nt.y2 - nt.y1, len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+    const P = (x, y, a, n) => `${f(x + ux * a + nx * n)},${f(y + uy * a + ny * n)}`;
+    let g = `<g style="stroke:${o.ink};stroke-width:${o.sw};stroke-linecap:round;stroke-linejoin:round;fill:none">`;
+    const st = nt.style || 'fwd';
+    if (st === 'eq') {
+      const off = 2.6, hl = 5.5, hw = 3.2;
+      g += `<path d="M${P(nt.x1, nt.y1, 0, -off)} L${P(nt.x2, nt.y2, 0, -off)} L${P(nt.x2, nt.y2, -hl, -off - hw)}"/>`;
+      g += `<path d="M${P(nt.x2, nt.y2, 0, off)} L${P(nt.x1, nt.y1, 0, off)} L${P(nt.x1, nt.y1, hl, off + hw)}"/>`;
+    } else if (st === 'res') {
+      const hl = 6.2, hw = 3.4;
+      g += `<line x1="${f(nt.x1 + ux * 1.5)}" y1="${f(nt.y1 + uy * 1.5)}" x2="${f(nt.x2 - ux * 1.5)}" y2="${f(nt.y2 - uy * 1.5)}"/>`;
+      g += `<path d="M${P(nt.x2, nt.y2, -hl, -hw)} L${P(nt.x2, nt.y2, 0, 0)} L${P(nt.x2, nt.y2, -hl, hw)}"/>`;
+      g += `<path d="M${P(nt.x1, nt.y1, hl, -hw)} L${P(nt.x1, nt.y1, 0, 0)} L${P(nt.x1, nt.y1, hl, hw)}"/>`;
+    } else {
+      const hl = 7, hw = 3.4;
+      g += `<line x1="${f(nt.x1)}" y1="${f(nt.y1)}" x2="${f(nt.x2 - ux * 2)}" y2="${f(nt.y2 - uy * 2)}"/>`;
+      g += `<polygon points="${P(nt.x2, nt.y2, 0, 0)} ${P(nt.x2, nt.y2, -hl, -hw)} ${P(nt.x2, nt.y2, -hl * 0.72, 0)} ${P(nt.x2, nt.y2, -hl, hw)}" style="fill:${o.ink};stroke-width:.6"/>`;
+    }
+    g += '</g>';
+    const mx = (nt.x1 + nt.x2) / 2, my = (nt.y1 + nt.y2) / 2;
+    let deg = Math.atan2(dy, dx) * 180 / Math.PI;
+    let flip = 1;
+    if (deg > 90) { deg -= 180; flip = -1; } else if (deg < -90) { deg += 180; flip = -1; }
+    const tr = Math.abs(deg) > 0.3 ? ` transform="rotate(${f(deg)} ${f(mx)} ${f(my)})"` : '';
+    const sz = FONT * 0.84, sub = FONT * 0.62;
+    if (nt.above) g += `<text x="${f(mx)}" y="${f(my - 9 * flip + (flip < 0 ? 4 : 0))}" font-size="${f(sz)}" ${ff} text-anchor="middle"${tr} style="fill:${o.ink}">${chemTspans(nt.above, sub)}</text>`;
+    if (nt.below) g += `<text x="${f(mx)}" y="${f(my + 17 * flip + (flip < 0 ? 4 : 0))}" font-size="${f(sz)}" ${ff} text-anchor="middle"${tr} style="fill:${o.ink}">${chemTspans(nt.below, sub)}</text>`;
+    return g;
+  }
+  return '';
+}
 function renderMol(m, o) {
   const geo = m.groups.map(g => groupGeometry(m, g));
   const hidden = new Set();
@@ -798,31 +1081,46 @@ function renderMol(m, o) {
   s += '</g>';
   const ff = 'font-family="Arial, Helvetica, sans-serif"';
   for (const a of m.atoms) {
-    const lay = lays.get(a.id), col = isAbbr(a.el) ? o.ink : o.color(a.el);
+    const lay = lays.get(a.id), col = (isAbbr(a.el) || isGeneric(a.el)) ? o.ink : o.color(a.el);
     if (lay) {
       for (const r of lay.runs)
-        s += `<text x="${f(r.x)}" y="${f(r.y)}" font-size="${f(r.size)}" ${ff}${r.kind === 'pre' ? ' font-style="italic"' : ''} style="fill:${col}">${r.t}</text>`;
+        s += `<text x="${f(r.x)}" y="${f(r.y)}" font-size="${f(r.size)}" ${ff}${r.kind === 'pre' ? ' font-style="italic"' : ''} style="fill:${col}">${escXml(r.t)}</text>`;
     } else if (a.charge) {
       s += `<text x="${f(a.x + 5)}" y="${f(a.y - 5)}" font-size="${f(FONT * 0.8)}" ${ff} style="fill:${o.ink}">${chargeStr(a.charge)}</text>`;
     }
   }
   m.groups.forEach((g, i) => {
     const p = geo[i].nPos;
-    if (p) s += `<text x="${f(p.x)}" y="${f(p.y)}" font-size="${f(FONT * 0.85)}" ${ff} font-style="italic" style="fill:${o.ink}">${g.label || 'n'}</text>`;
+    if (p) s += `<text x="${f(p.x)}" y="${f(p.y)}" font-size="${f(FONT * 0.85)}" ${ff} font-style="italic" style="fill:${o.ink}">${escXml(g.label || 'n')}</text>`;
   });
+  if (m.notes) for (const nt of m.notes) s += noteSvg(nt, o, ff);
   return s;
 }
 function extent(m) {
   const pts = m.atoms.map(a => ({ x: a.x, y: a.y }));
-  for (const g of m.groups) { const G = groupGeometry(m, g); G.brackets.forEach(b => pts.push(b.p1, b.p2)); if (G.nPos) pts.push({ x: G.nPos.x + 10, y: G.nPos.y }); }
+  for (const g of m.groups) { const G = groupGeometry(m, g); G.brackets.forEach(b => pts.push(b.p1, b.p2)); if (G.nPos) pts.push({ x: G.nPos.x + 12, y: G.nPos.y }); }
+  if (m.notes) for (const nt of m.notes) {
+    if (nt.kind === 'arrow') {
+      pts.push({ x: nt.x1, y: nt.y1 }, { x: nt.x2, y: nt.y2 });
+      const mx = (nt.x1 + nt.x2) / 2, my = (nt.y1 + nt.y2) / 2;
+      if (nt.above) { const w = measure(nt.above, FONT * 0.84) / 2; pts.push({ x: mx - w, y: my - 22 }, { x: mx + w, y: my - 22 }); }
+      if (nt.below) { const w = measure(nt.below, FONT * 0.84) / 2; pts.push({ x: mx - w, y: my + 24 }, { x: mx + w, y: my + 24 }); }
+    } else if (nt.kind === 'plus') {
+      pts.push({ x: nt.x - 8, y: nt.y - 8 }, { x: nt.x + 8, y: nt.y + 8 });
+    } else if (nt.kind === 'text') {
+      const w = measure(nt.text || '', FONT * 0.92) / 2 + 4;
+      pts.push({ x: nt.x - w, y: nt.y - 10 }, { x: nt.x + w, y: nt.y + 8 });
+    }
+  }
   if (!pts.length) return null;
   const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
   const x = Math.min(...xs), y = Math.min(...ys);
   return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
 }
 
-return { L, FONT, Mol, ABBR, isAbbr, ALL_EL, AVG, implicitH, overValent, chemGraph, formula, components, toSmiles,
-  TEMPLATES, buildTemplate, bestAngle, ringCenterFor, groupGeometry, renderMol, extent, chargeStr, setMeasure, parseFrag, f };
+return { L, FONT, ATOMIC_NO, escXml, Mol, ABBR, ABBR_ALIAS, isAbbr, isGeneric, ALL_EL, AVG, implicitH, overValent, chemGraph, formula, components,
+  toSmiles, repeatUnitSmiles, toMolfile, parseMolfile,
+  TEMPLATES, buildTemplate, bestAngle, ringCenterFor, doubleSide, doubleAutoSide, groupCrossingCount, groupGeometry, renderMol, extent, chargeStr, setMeasure, parseFrag, f };
 })();
 </script>
 
@@ -830,8 +1128,9 @@ return { L, FONT, Mol, ABBR, isAbbr, ALL_EL, AVG, implicitH, overValent, chemGra
 /* ===== Editor UI ===== */
 (() => {
 'use strict';
-const { L, FONT, Mol, ABBR, isAbbr, ALL_EL, overValent, chemGraph, formula, components, toSmiles,
-  TEMPLATES, buildTemplate, bestAngle, ringCenterFor, groupGeometry, renderMol, extent, chargeStr, setMeasure, f } = KP;
+const { L, FONT, ATOMIC_NO, escXml, Mol, ABBR, ABBR_ALIAS, isAbbr, isGeneric, ALL_EL, overValent, chemGraph, formula, components,
+  toSmiles, repeatUnitSmiles, toMolfile, parseMolfile,
+  TEMPLATES, buildTemplate, bestAngle, ringCenterFor, doubleSide, groupCrossingCount, groupGeometry, renderMol, extent, chargeStr, setMeasure, f } = KP;
 const $ = id => document.getElementById(id);
 const mctx = document.createElement('canvas').getContext('2d');
 setMeasure((t, size) => { mctx.font = `${size}px Arial, Helvetica, sans-serif`; return mctx.measureText(t).width; });
@@ -845,8 +1144,10 @@ const STORE = 'kekule-pad-v2';
 
 let doc = new Mol(), nextId = 1;
 const newId = () => nextId++;
-let tool = { mode: 'bond', order: 1, stereo: '', ring: 6, arom: false, el: 'N', charge: 1, abbr: 'Ph' };
-let colorOn = true, hover = { atom: null, bond: null, group: null }, selection = new Set(), drag = null;
+let tool = { mode: 'bond', order: 1, stereo: '', ring: 6, arom: false, el: 'N', charge: 1, abbr: 'Ph', arrowStyle: 'fwd' };
+let colorOn = true, hover = { atom: null, bond: null, group: null, note: null }, selection = new Set(), noteSel = new Set(), drag = null;
+window.clearNoteSel = () => noteSel.clear();
+window.hasNoteSel = () => noteSel.size > 0;
 let view = { s: 1, tx: 0, ty: 0 };
 let undoStack = [], redoStack = [];
 let lastWorld = null, overCanvas = false, spaceDown = false;
@@ -858,15 +1159,25 @@ function addBond(a, b, order = 1, stereo = '') {
   const ex = doc.bondBetween(a, b); if (ex) return ex;
   const bd = { id: newId(), a: a.id, b: b.id, order, stereo }; doc.bonds.push(bd); doc.touch(); return bd;
 }
+function sanitizeGroups() {
+  doc.groups.forEach(g => { g.atoms = g.atoms.filter(id => !!doc.atom(id)); });
+  doc.groups = doc.groups.filter(g => g.atoms.length > 0 && groupCrossingCount(doc, g.atoms) !== 1);
+}
 function removeAtom(a) {
   doc.bonds = doc.bonds.filter(b => b.a !== a.id && b.b !== a.id);
   doc.atoms = doc.atoms.filter(x => x !== a); selection.delete(a.id);
-  doc.groups.forEach(g => { g.atoms = g.atoms.filter(id => id !== a.id); });
-  doc.groups = doc.groups.filter(g => g.atoms.length); doc.touch();
+  doc.touch(); sanitizeGroups();
 }
 function removeBond(bd) {
   doc.bonds = doc.bonds.filter(b => b !== bd); doc.touch();
   for (const id of [bd.a, bd.b]) { const at = doc.atom(id); if (at && (at.el === 'C' || at.el === '*') && !at.charge && doc.deg(at) === 0) removeAtom(at); }
+  sanitizeGroups();
+}
+function cycleDoubleSide(b) {
+  const a1 = doc.atom(b.a), a2 = doc.atom(b.b); if (!a1 || !a2) return;
+  const dx = a2.x - a1.x, dy = a2.y - a1.y, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+  const cur = doubleSide(doc, b, a1, a2, nx, ny);
+  b.side = cur === 1 ? -1 : cur === -1 ? 0 : 1;
 }
 function atomNear(x, y, r, exclude) {
   let best = null, bd = r;
@@ -884,7 +1195,27 @@ function bondNear(x, y, r) {
   return best;
 }
 function groupNear(x, y, r) {
-  for (const g of doc.groups) for (const br of groupGeometry(doc, g).brackets) if (segDist(x, y, br.p1, br.p2) < r) return g;
+  for (const g of doc.groups) {
+    const G = groupGeometry(doc, g);
+    for (const br of G.brackets) if (segDist(x, y, br.p1, br.p2) < r) return g;
+    if (G.nPos && Math.hypot(x - (G.nPos.x + 4), y - (G.nPos.y - 4)) < Math.max(r, 10)) return g;
+  }
+  return null;
+}
+function noteNear(x, y, r) {
+  if (!doc.notes) return null;
+  for (const nt of doc.notes) {
+    if (nt.kind === 'plus' && Math.hypot(x - nt.x, y - nt.y) < Math.max(r, 10)) return nt;
+    if (nt.kind === 'text') {
+      const hw = Math.max(18, (nt.text || '').length * 4.4 + r);
+      if (Math.abs(x - nt.x) < hw && Math.abs(y - nt.y) < 11 + r) return nt;
+    }
+    if (nt.kind === 'arrow') {
+      if (segDist(x, y, { x: nt.x1, y: nt.y1 }, { x: nt.x2, y: nt.y2 }) < Math.max(r, 8)) return nt;
+      const mx = (nt.x1 + nt.x2) / 2, my = (nt.y1 + nt.y2) / 2;
+      if ((nt.above || nt.below) && Math.abs(x - mx) < 36 && Math.abs(y - my) < 22) return nt;
+    }
+  }
   return null;
 }
 
@@ -910,7 +1241,13 @@ function ringOnBlank(p) { const n = tool.ring; buildRing(ringVerts(n, p.x, p.y, 
 function ringOnAtom(a) {
   const n = tool.ring, R = L / (2 * Math.sin(Math.PI / n));
   const phi = doc.deg(a) ? bestAngle(doc, a) : -Math.PI / 2;
-  buildRing(ringVerts(n, a.x + R * Math.cos(phi), a.y + R * Math.sin(phi), phi + Math.PI), tool.arom);
+  let anchor = a;
+  if (doc.deg(a) > 0 && KP.implicitH(doc, a) === 1 && !isAbbr(a.el) && !isGeneric(a.el)) {
+    const sx = a.x + L * Math.cos(phi), sy = a.y + L * Math.sin(phi);
+    anchor = atomNear(sx, sy, 7, a) || addAtom(sx, sy);
+    if (anchor !== a) addBond(a, anchor, 1);
+  }
+  buildRing(ringVerts(n, anchor.x + R * Math.cos(phi), anchor.y + R * Math.sin(phi), phi + Math.PI), tool.arom);
 }
 function ringOnBond(b) {
   const n = tool.ring, a1 = doc.atom(b.a), a2 = doc.atom(b.b);
@@ -944,11 +1281,11 @@ function buildAspirin(cx, cy) {
 }
 
 /* ---------- history & persistence ---------- */
-const snapshot = () => JSON.stringify({ atoms: doc.atoms, bonds: doc.bonds, groups: doc.groups, nextId });
+const snapshot = () => JSON.stringify({ atoms: doc.atoms, bonds: doc.bonds, groups: doc.groups, notes: doc.notes || [], nextId });
 function checkpoint() { undoStack.push(snapshot()); if (undoStack.length > 150) undoStack.shift(); redoStack = []; }
 function restore(s) {
-  const o = JSON.parse(s); doc = new Mol(o.atoms, o.bonds, o.groups || []); nextId = o.nextId;
-  selection.clear(); hover = { atom: null, bond: null, group: null };
+  const o = JSON.parse(s); doc = new Mol(o.atoms || [], o.bonds || [], o.groups || [], o.notes || []); nextId = o.nextId || 1;
+  selection.clear(); noteSel.clear(); hover = { atom: null, bond: null, group: null, note: null };
 }
 function undo() { if (!undoStack.length) return; redoStack.push(snapshot()); restore(undoStack.pop()); commit(); }
 function redo() { if (!redoStack.length) return; undoStack.push(snapshot()); restore(redoStack.pop()); commit(); }
@@ -957,9 +1294,12 @@ function screenColor(el) { return colorOn && EL_VAR[el] ? EL_VAR[el] : 'currentC
 function renderDoc() { molG.innerHTML = renderMol(doc, { ink: 'currentColor', sw: 1.6, color: screenColor }); }
 function commit() {
   for (const id of [...selection]) if (!doc.atom(id)) selection.delete(id);
+  const noteIds = new Set((doc.notes || []).map(n => n.id));
+  for (const id of [...noteSel]) if (!noteIds.has(id)) noteSel.delete(id);
   if (hover.atom && !doc.atom(hover.atom.id)) hover.atom = null;
   if (hover.bond && !doc.bonds.includes(hover.bond)) hover.bond = null;
   if (hover.group && !doc.groups.includes(hover.group)) hover.group = null;
+  if (hover.note && !(doc.notes && doc.notes.includes(hover.note))) hover.note = null;
   renderDoc(); renderOverlay(); renderAnalysis(); save();
   $('undoBtn').disabled = !undoStack.length; $('redoBtn').disabled = !redoStack.length;
 }
@@ -1002,16 +1342,34 @@ function renderOverlay() {
     s += `<line x1="${f(p.x)}" y1="${f(p.y)}" x2="${f(q.x)}" y2="${f(q.y)}" style="stroke:var(--accent-soft);stroke-width:10;stroke-linecap:round"/>`;
   }
   for (const id of selection) { const a = doc.atom(id); if (a) s += `<circle cx="${f(a.x)}" cy="${f(a.y)}" r="9" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1"/>`; }
+  if (doc.notes) for (const nt of doc.notes) if (noteSel.has(nt.id)) {
+    if (nt.kind === 'arrow') s += `<line x1="${f(nt.x1)}" y1="${f(nt.y1)}" x2="${f(nt.x2)}" y2="${f(nt.y2)}" style="stroke:var(--accent-soft);stroke-width:11;stroke-linecap:round"/>`;
+    else if (nt.kind === 'plus') s += `<circle cx="${f(nt.x)}" cy="${f(nt.y)}" r="10" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1"/>`;
+    else if (nt.kind === 'text') {
+      const hw = Math.max(20, (nt.text || '').length * 4.5);
+      s += `<rect x="${f(nt.x - hw)}" y="${f(nt.y - 11)}" width="${f(hw * 2)}" height="20" rx="4" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1"/>`;
+    }
+  }
   if (!drag || drag.kind !== 'move') {
     if (hover.atom) s += `<circle cx="${f(hover.atom.x)}" cy="${f(hover.atom.y)}" r="10" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>`;
     else if (hover.bond) { const p = doc.atom(hover.bond.a), q = doc.atom(hover.bond.b); s += `<line x1="${f(p.x)}" y1="${f(p.y)}" x2="${f(q.x)}" y2="${f(q.y)}" style="stroke:var(--accent);stroke-opacity:.35;stroke-width:9;stroke-linecap:round"/>`; }
     else if (hover.group) for (const br of groupGeometry(doc, hover.group).brackets)
       s += `<line x1="${f(br.p1.x)}" y1="${f(br.p1.y)}" x2="${f(br.p2.x)}" y2="${f(br.p2.y)}" style="stroke:var(--accent);stroke-opacity:.35;stroke-width:9;stroke-linecap:round"/>`;
+    else if (hover.note) {
+      const nt = hover.note;
+      if (nt.kind === 'arrow') s += `<line x1="${f(nt.x1)}" y1="${f(nt.y1)}" x2="${f(nt.x2)}" y2="${f(nt.y2)}" style="stroke:var(--accent);stroke-opacity:.3;stroke-width:10;stroke-linecap:round"/>`;
+      else s += `<circle cx="${f(nt.x)}" cy="${f(nt.y)}" r="11" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.2"/>`;
+    }
   }
   if (drag && drag.kind === 'bond' && drag.moved) {
     const s0 = drag.fromAtom || drag.start, t = dragTarget(drag, drag.shift);
     s += `<line x1="${f(s0.x)}" y1="${f(s0.y)}" x2="${f(t.x)}" y2="${f(t.y)}" style="stroke:var(--accent);stroke-width:2;stroke-dasharray:4 3;stroke-linecap:round"/>`;
     s += `<circle cx="${f(t.x)}" cy="${f(t.y)}" r="4" style="fill:var(--accent)"/>`;
+  }
+  if (drag && drag.kind === 'arrow' && drag.moved) {
+    const t = arrowEnd(drag.start, drag.cur, drag.shift);
+    s += `<line x1="${f(drag.start.x)}" y1="${f(drag.start.y)}" x2="${f(t.x)}" y2="${f(t.y)}" style="stroke:var(--accent);stroke-width:2;stroke-dasharray:4 3;stroke-linecap:round"/>`;
+    s += `<circle cx="${f(t.x)}" cy="${f(t.y)}" r="3.5" style="fill:var(--accent)"/>`;
   }
   if (drag && drag.kind === 'marquee') {
     const x = Math.min(drag.start.x, drag.cur.x), y = Math.min(drag.start.y, drag.cur.y);
@@ -1028,31 +1386,35 @@ function renderOverlay() {
       s += `<text x="${f(rh.x + 12 * k)}" y="${f(rh.y + 4 * k)}" font-size="${f(12 * k)}" font-family="IBM Plex Mono, monospace" style="fill:var(--accent)">${deg > 0 ? '+' : ''}${deg}°</text>`;
     }
   }
-  $('selbar').hidden = !(tool.mode === 'select' && selection.size >= 2);
+  $('selbar').hidden = !(tool.mode === 'select' && (selection.size >= 2 || (noteSel.size >= 1 && selection.size + noteSel.size >= 2)));
   svg.classList.toggle('over-rot', !!(rh && overRot));
   overG.innerHTML = s;
   updateStatus();
 }
 function updateStatus() {
   let h;
-  if (hover.atom) h = 'Atom: type <kbd>N</kbd> <kbd>O</kbd> <kbd>S</kbd> <kbd>L</kbd>(Cl) <kbd>B</kbd>(Br) to relabel, <kbd>Enter</kbd> to type a label (OMe, CF3…), <kbd>+</kbd>/<kbd>−</kbd> charge, <kbd>Del</kbd> remove.';
-  else if (hover.bond) h = 'Bond: press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> to set order, <kbd>Del</kbd> to remove.';
-  else if (hover.group) h = tool.mode === 'erase' ? 'Click to remove these brackets (the atoms stay).' : 'Click to select the whole repeat unit.';
-  else if (tool.mode === 'select' && selection.size >= 2) h = 'Drag the round handle to rotate (15° steps, <kbd>Shift</kbd> for free), or use the buttons at the top left. <kbd>R</kbd> / <kbd>Shift</kbd>+<kbd>R</kbd> rotate by 15°.';
+  if (hover.atom) h = 'Atom: type <kbd>N</kbd> <kbd>O</kbd> <kbd>S</kbd> <kbd>L</kbd>(Cl) <kbd>B</kbd>(Br) to relabel, <kbd>Enter</kbd> to type a label (COOH, OBn, CF3, R1…), <kbd>+</kbd>/<kbd>−</kbd> charge, <kbd>Del</kbd> remove.';
+  else if (hover.bond) h = 'Bond: press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> to set order (<kbd>2</kbd> again flips double-bond side), <kbd>Del</kbd> to remove.';
+  else if (hover.group) h = tool.mode === 'erase' ? 'Click to remove these brackets (the atoms stay).' : 'Click to select repeat unit, or double-click / press <kbd>Enter</kbd> to edit subscript (m, n, x, y…).';
+  else if (hover.note) h = tool.mode === 'erase' ? 'Click to remove this annotation.' : hover.note.kind === 'arrow' ? 'Arrow: double-click or press <kbd>Enter</kbd> to add reagents (above | below), drag to move, <kbd>Del</kbd> to remove.' : 'Annotation: double-click or press <kbd>Enter</kbd> to edit text, drag to move, <kbd>Del</kbd> to remove.';
+  else if (tool.mode === 'select' && (selection.size >= 2 || noteSel.size >= 1)) h = 'Drag to move, use top-left bar to rotate, flip, <b>Align ↕</b> horizontally, or <b>Clean 2D</b>. Press <kbd>Esc</kbd> to deselect.';
   else if (tool.mode === 'bond' && tool.stereo) h = {
     w: 'Wedge: the narrow end starts at the atom you click or drag from. Click an existing wedge to flip it.',
     h: 'Hashed wedge: the narrow end starts at the atom you click or drag from. Click it again to flip.',
     y: 'Wavy bond: click a bond to make it wavy, or draw a new one from an atom.' }[tool.stereo];
   else h = {
-    bond: 'Click a blank spot to start a chain, click an atom to extend it, drag to aim (30° snaps, <kbd>Shift</kbd> for free). Click a bond to cycle its order.',
-    ring: 'Click a blank spot to place the ring, an atom to attach it, or a bond to fuse it.',
+    bond: 'Click a blank spot to start a chain, click an atom to extend it, drag to aim (30° snaps, <kbd>Shift</kbd> for free). Click a double bond with the Double Bond tool to flip its side.',
+    ring: 'Click a blank spot to place the ring, an atom to attach/spiro it, or a bond to fuse it.',
     atom: `Click an atom to make it ${tool.el}, or a blank spot to place a lone ${tool.el}. Hydrogens are filled in automatically.`,
     abbr: `Click a terminal atom to replace it with ${tool.abbr}. It counts as the full group in the formula and SMILES.`,
     charge: 'Click an atom to add a ' + (tool.charge > 0 ? 'positive' : 'negative') + ' charge.',
-    erase: 'Click an atom, bond or bracket to delete it.',
+    arrow: 'Drag or click to place a reaction arrow (15° snaps, <kbd>Shift</kbd> free). Click an arrow to cycle → / ⇌ / ↔; double-click to type reagents (above | below).',
+    plus: 'Click on the sheet to place a reaction + sign between molecules.',
+    text: 'Click anywhere on the sheet to add a text caption; double-click an existing caption or arrow to edit.',
+    erase: 'Click an atom, bond, bracket or reaction annotation to delete it.',
     pan: 'Drag to move around the sheet. Wheel or pinch to zoom.',
-    select: 'Drag atoms to move them, drag on blank paper to box-select, <kbd>Shift</kbd>-click to add. Double-click an atom to type a label.',
-  }[tool.mode];
+    select: 'Drag items to move, drag blank paper to box-select, <kbd>Shift</kbd>-click to add. Double-click an atom, <kbd>[ ]n</kbd> bracket or arrow to edit its label.',
+  }[tool.mode] || '';
   statusEl.innerHTML = h;
 }
 
@@ -1062,18 +1424,20 @@ function fmtFormula(r) {
 }
 function renderAnalysis() {
   const fEl = $('formula');
-  $('stereoNote').hidden = !doc.bonds.some(b => b.order === 1 && b.stereo);
+  $('stereoNote').hidden = !doc.bonds.some(b => b.order === 1 && b.stereo === 'y');
   if (!doc.atoms.length) {
     fEl.className = 'formula empty'; fEl.textContent = 'Draw a structure, or pick one from the library.';
+    $('genericNote').hidden = true;
     ['exact', 'mw', 'heavy', 'frags'].forEach(id => { $(id).textContent = '—'; });
     $('ea').textContent = '—'; $('smiles').textContent = ''; $('ruCard').hidden = true;
     return;
   }
   const G = chemGraph(doc), r = formula(G);
-  fEl.className = 'formula'; fEl.innerHTML = r.order.length ? fmtFormula(r) : '—';
-  $('exact').textContent = r.ex.toFixed(4);
-  $('mw').textContent = r.mw.toFixed(2);
-  $('heavy').textContent = G.atoms.filter(a => a.el !== 'H' && a.el !== '*').length;
+  $('genericNote').hidden = !r.generic;
+  fEl.className = 'formula'; fEl.innerHTML = r.order.length ? fmtFormula(r) : (r.generic ? 'Generic structure' : '—');
+  $('exact').textContent = r.order.length ? r.ex.toFixed(4) : '—';
+  $('mw').textContent = r.order.length ? r.mw.toFixed(2) : '—';
+  $('heavy').textContent = G.atoms.filter(a => a.el !== 'H' && a.el !== '*' && !isGeneric(a.el)).length;
   $('frags').textContent = components(doc).length;
   $('ea').textContent = r.mw ? r.order.map(e => `${e}, ${(100 * r.counts[e] * (KP.AVG[e] || 0) / r.mw).toFixed(2)}`).join('; ') : '—';
   $('smiles').textContent = toSmiles(G);
@@ -1082,12 +1446,20 @@ function renderAnalysis() {
   if (doc.groups.length) {
     $('ruList').innerHTML = doc.groups.map((g, i) => {
       const set = new Set(g.atoms), q = formula(G, a => set.has(a.origin));
-      return `<div class="ru">${doc.groups.length > 1 ? `<div class="lbl">Unit ${i + 1}</div>` : ''}
-        <div class="formula small">${fmtFormula(q)}</div>
+      const lbl = escXml(g.label || 'n');
+      return `<div class="ru"><div class="ru-head"><span class="lbl" style="margin:0">${doc.groups.length > 1 ? `Unit ${i + 1} ([ ]<sub><i>${lbl}</i></sub>)` : `Bracket [ ]<sub><i>${lbl}</i></sub>`}</span>
+        <span style="display:flex;gap:4px"><button class="btn-xs" data-edit-ru="${g.id}" title="Edit bracket subscript (m, n, x, y…)">Subscript: ${lbl}</button><button class="btn-xs" data-copy-ru="${g.id}" title="Copy *-terminated repeat-unit SMILES">Copy *SMILES*</button></span></div>
+        <div class="formula small">${q.order.length ? fmtFormula(q) : '—'}</div>
         <dl style="margin-top:8px"><dt>MW per repeat unit</dt><dd>${q.mw.toFixed(2)} g/mol</dd><dt>Exact mass</dt><dd>${q.ex.toFixed(4)}</dd></dl></div>`;
     }).join('');
   }
 }
+$('ruList').addEventListener('click', e => {
+  const eb = e.target.closest('[data-edit-ru]');
+  if (eb) { const g = doc.groups.find(x => x.id === +eb.dataset.editRu); if (g) openGroupEditor(g); return; }
+  const cb = e.target.closest('[data-copy-ru]');
+  if (cb) { const g = doc.groups.find(x => x.id === +cb.dataset.copyRu); if (g) copyText(repeatUnitSmiles(doc, g), 'Repeat-unit SMILES'); }
+});
 
 /* ---------- tools ---------- */
 const elGrid = $('elGrid');
@@ -1106,16 +1478,22 @@ function syncPressed() {
     if (on && d.mode === 'atom') on = d.el === tool.el;
     if (on && d.mode === 'abbr') on = d.abbr === tool.abbr;
     if (on && d.mode === 'charge') on = +d.charge === tool.charge;
+    if (on && d.mode === 'arrow') on = (d.style || 'fwd') === tool.arrowStyle;
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
 }
+function blurInputs() {
+  const el = document.activeElement;
+  if (el && el !== $('labelInput') && el.matches && el.matches('input, textarea')) el.blur();
+}
 function setTool(t) {
+  blurInputs();
   if (t.mode === 'bond' && !('stereo' in t)) t.stereo = '';
   Object.assign(tool, t);
   syncPressed();
   svg.classList.toggle('mode-select', tool.mode === 'select');
   svg.classList.toggle('mode-pan', tool.mode === 'pan');
-  if (tool.mode !== 'select') selection.clear();
+  if (tool.mode !== 'select') { selection.clear(); noteSel.clear(); }
   renderOverlay();
 }
 function toolFromButton(b) {
@@ -1125,6 +1503,7 @@ function toolFromButton(b) {
   if (d.el) t.el = d.el;
   if (d.abbr) t.abbr = d.abbr;
   if (d.charge) t.charge = +d.charge;
+  if (d.style) t.arrowStyle = d.style;
   return t;
 }
 document.addEventListener('click', e => {
@@ -1134,6 +1513,7 @@ document.addEventListener('click', e => {
 
 /* ---------- polymer brackets ---------- */
 $('bracketBtn').addEventListener('click', () => {
+  blurInputs();
   if (!selection.size) {
     setTool({ mode: 'select' });
     toast('Select the repeat unit first: box-select its atoms, then press [ ]n again');
@@ -1141,25 +1521,36 @@ $('bracketBtn').addEventListener('click', () => {
   }
   const set = new Set(selection);
   const ex = doc.groups.find(g => g.atoms.length === set.size && g.atoms.every(id => set.has(id)));
+  if (ex) { checkpoint(); doc.groups = doc.groups.filter(g => g !== ex); commit(); toast('Brackets removed'); return; }
+  if (groupCrossingCount(doc, set) === 1) {
+    toast('Repeat unit needs 2 crossing polymer bonds (or select an isolated unit)');
+    return;
+  }
   checkpoint();
-  if (ex) { doc.groups = doc.groups.filter(g => g !== ex); commit(); toast('Brackets removed'); return; }
   for (const b of doc.bonds) {
     const ia = set.has(b.a), ib = set.has(b.b);
     if (ia !== ib) { const out = doc.atom(ia ? b.b : b.a); if (out && out.el === 'C' && !out.charge && doc.deg(out) === 1) out.el = '*'; }
   }
   doc.groups.push({ id: newId(), atoms: [...set], label: 'n' }); doc.touch(); commit();
-  toast('Brackets added — the repeat-unit formula is in the side panel');
+  toast('Brackets added — double-click the n label to edit it (m, n, x, y…)');
 });
 
 /* ---------- pointer handling ---------- */
 function spt(e) { const r = svg.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
 const toWorld = p => ({ x: (p.x - view.tx) / view.s, y: (p.y - view.ty) / view.s });
 function hitTest(p, touchy) {
-  const k = 1 / view.s, none = { atom: null, bond: null, group: null };
+  const k = 1 / view.s, none = { atom: null, bond: null, group: null, note: null };
   const atom = atomNear(p.x, p.y, (touchy ? 16 : 10) * k); if (atom) return { ...none, atom };
   const bond = bondNear(p.x, p.y, (touchy ? 11 : 6) * k); if (bond) return { ...none, bond };
   if (tool.mode === 'erase' || tool.mode === 'select') { const group = groupNear(p.x, p.y, (touchy ? 11 : 6) * k); if (group) return { ...none, group }; }
+  if (['erase', 'select', 'arrow', 'text', 'plus'].includes(tool.mode)) { const note = noteNear(p.x, p.y, (touchy ? 12 : 7) * k); if (note) return { ...none, note }; }
   return none;
+}
+function arrowEnd(s, cur, free) {
+  let dx = cur.x - s.x, dy = cur.y - s.y, len = Math.max(24, Math.hypot(dx, dy));
+  let th = Math.atan2(dy, dx);
+  if (!free) th = Math.round(th / (Math.PI / 12)) * (Math.PI / 12);
+  return { x: s.x + len * Math.cos(th), y: s.y + len * Math.sin(th) };
 }
 function dragTarget(d, free) {
   const s = d.fromAtom || d.start;
@@ -1179,6 +1570,7 @@ function startPinch() {
 
 svg.addEventListener('pointerdown', e => {
   if (!$('labelInput').hidden) commitLabel();
+  blurInputs();
   if (e.pointerType === 'touch') {
     pointers.set(e.pointerId, spt(e));
     if (pointers.size === 2) { startPinch(); return; }
@@ -1190,6 +1582,7 @@ svg.addEventListener('pointerdown', e => {
   if (e.button === 1 || spaceDown || tool.mode === 'pan') { e.preventDefault(); drag = { kind: 'pan', last: sp }; svg.classList.add('panning'); return; }
   const hit = hitTest(p, touchy);
   if (tool.mode === 'bond') drag = { kind: 'bond', fromAtom: hit.atom, hitBond: hit.bond, start: p, cur: p, moved: false };
+  else if (tool.mode === 'arrow') drag = { kind: 'arrow', hitArrow: hit.note && hit.note.kind === 'arrow' ? hit.note : null, start: p, cur: p, moved: false };
   else if (tool.mode === 'select') {
     const rh = rotHandle();
     if (rh && Math.hypot(p.x - rh.x, p.y - rh.y) < (touchy ? 16 : 11) / view.s) {
@@ -1199,10 +1592,14 @@ svg.addEventListener('pointerdown', e => {
     if (hit.atom || hit.bond || hit.group) {
       const ids = hit.atom ? [hit.atom.id] : hit.bond ? [hit.bond.a, hit.bond.b] : hit.group.atoms;
       if (e.shiftKey) ids.forEach(id => { if (selection.has(id) && hit.atom) selection.delete(id); else selection.add(id); });
-      else if (!ids.every(id => selection.has(id))) { selection.clear(); ids.forEach(id => selection.add(id)); }
+      else if (!ids.every(id => selection.has(id))) { selection.clear(); noteSel.clear(); ids.forEach(id => selection.add(id)); }
+      drag = { kind: 'move', start: p, last: p, started: false };
+    } else if (hit.note) {
+      if (e.shiftKey) { if (noteSel.has(hit.note.id)) noteSel.delete(hit.note.id); else noteSel.add(hit.note.id); }
+      else if (!noteSel.has(hit.note.id)) { selection.clear(); noteSel.clear(); noteSel.add(hit.note.id); }
       drag = { kind: 'move', start: p, last: p, started: false };
     } else {
-      if (!e.shiftKey) selection.clear();
+      if (!e.shiftKey) { selection.clear(); noteSel.clear(); }
       drag = { kind: 'marquee', start: p, cur: p };
     }
   } else drag = { kind: 'click', hit, start: p };
@@ -1226,8 +1623,8 @@ svg.addEventListener('pointermove', e => {
   if (!drag) {
     const rh = rotHandle();
     const onRot = !!(rh && Math.hypot(p.x - rh.x, p.y - rh.y) < (e.pointerType !== 'mouse' ? 16 : 11) / view.s);
-    const h = onRot ? { atom: null, bond: null, group: null } : hitTest(p, e.pointerType !== 'mouse');
-    if (onRot !== overRot || h.atom !== hover.atom || h.bond !== hover.bond || h.group !== hover.group) { overRot = onRot; hover = h; renderOverlay(); }
+    const h = onRot ? { atom: null, bond: null, group: null, note: null } : hitTest(p, e.pointerType !== 'mouse');
+    if (onRot !== overRot || h.atom !== hover.atom || h.bond !== hover.bond || h.group !== hover.group || h.note !== hover.note) { overRot = onRot; hover = h; renderOverlay(); }
     return;
   }
   if (drag.kind === 'rotate') {
@@ -1252,6 +1649,10 @@ svg.addEventListener('pointermove', e => {
     if (drag.started) {
       const dx = p.x - drag.last.x, dy = p.y - drag.last.y;
       for (const id of selection) { const a = doc.atom(id); if (a) { a.x += dx; a.y += dy; } }
+      if (doc.notes) for (const nt of doc.notes) if (noteSel.has(nt.id)) {
+        if (nt.kind === 'arrow') { nt.x1 += dx; nt.y1 += dy; nt.x2 += dx; nt.y2 += dy; }
+        else { nt.x += dx; nt.y += dy; }
+      }
       drag.last = p; renderDoc();
     }
   }
@@ -1273,9 +1674,11 @@ function finishDrag(e) {
         else if (!t) addBond(a, addAtom(tx, ty), ord, st);
       } else if (d.hitBond) {
         const b = d.hitBond;
-        if (st) { if (b.stereo === st && b.order === 1) { const x = b.a; b.a = b.b; b.b = x; } else { b.stereo = st; b.order = 1; } }
-        else if (b.stereo) { b.stereo = ''; b.order = tool.order; }
-        else b.order = b.order === tool.order ? b.order % 3 + 1 : tool.order;
+        if (st) { if (b.stereo === st && b.order === 1) { const x = b.a; b.a = b.b; b.b = x; } else { b.stereo = st; b.order = 1; delete b.side; } }
+        else if (b.stereo) { b.stereo = ''; b.order = tool.order; delete b.side; }
+        else if (tool.order === 2 && b.order === 2) { cycleDoubleSide(b); }
+        else if (tool.order === 3 && b.order === 3) { b.order = 1; delete b.side; }
+        else { b.order = b.order === tool.order ? b.order % 3 + 1 : tool.order; delete b.side; }
         doc.touch();
       } else {
         const a = addAtom(p.x, p.y), th = -Math.PI / 6;
@@ -1292,6 +1695,20 @@ function finishDrag(e) {
       }
     }
     commit();
+  } else if (d.kind === 'arrow') {
+    if (!d.moved && d.hitArrow) {
+      if (e.detail >= 2) { undo(); openNoteEditor(doc.notes.find(n => n.id === d.hitArrow.id) || d.hitArrow); return; }
+      checkpoint();
+      const cur = d.hitArrow.style || 'fwd';
+      d.hitArrow.style = cur === 'fwd' ? 'eq' : cur === 'eq' ? 'res' : 'fwd';
+      commit();
+    } else {
+      checkpoint();
+      const x1 = d.moved ? d.start.x : p.x - L * 1.1, y1 = d.moved ? d.start.y : p.y;
+      const end = d.moved ? arrowEnd(d.start, p, e.shiftKey) : { x: p.x + L * 1.1, y: p.y };
+      doc.notes.push({ id: newId(), kind: 'arrow', style: tool.arrowStyle || 'fwd', x1, y1, x2: end.x, y2: end.y, above: '', below: '' });
+      commit();
+    }
   } else if (d.kind === 'rotate') {
     if (d.started) commit(); else renderOverlay();
   } else if (d.kind === 'move') {
@@ -1299,9 +1716,13 @@ function finishDrag(e) {
   } else if (d.kind === 'marquee') {
     const x1 = Math.min(d.start.x, p.x), x2 = Math.max(d.start.x, p.x), y1 = Math.min(d.start.y, p.y), y2 = Math.max(d.start.y, p.y);
     for (const a of doc.atoms) if (a.x >= x1 && a.x <= x2 && a.y >= y1 && a.y <= y2) selection.add(a.id);
+    if (doc.notes) for (const nt of doc.notes) {
+      const nx = nt.kind === 'arrow' ? (nt.x1 + nt.x2) / 2 : nt.x, ny = nt.kind === 'arrow' ? (nt.y1 + nt.y2) / 2 : nt.y;
+      if (nx >= x1 && nx <= x2 && ny >= y1 && ny <= y2) noteSel.add(nt.id);
+    }
     renderOverlay();
   } else if (d.kind === 'click') {
-    const { atom, bond, group } = d.hit;
+    const { atom, bond, group, note } = d.hit;
     if (tool.mode === 'atom') {
       checkpoint();
       if (atom) { atom.el = tool.el; if (tool.el === '*') atom.charge = 0; } else if (!bond) addAtom(p.x, p.y, tool.el);
@@ -1316,13 +1737,23 @@ function finishDrag(e) {
       if (atom) ringOnAtom(atom); else if (bond) ringOnBond(bond); else ringOnBlank(p);
       commit();
     } else if (tool.mode === 'erase') {
-      if (atom || bond || group) {
+      if (atom || bond || group || note) {
         checkpoint();
-        if (atom) removeAtom(atom); else if (bond) removeBond(bond); else doc.groups = doc.groups.filter(g => g !== group);
+        if (atom) removeAtom(atom);
+        else if (bond) removeBond(bond);
+        else if (group) doc.groups = doc.groups.filter(g => g !== group);
+        else if (note) { doc.notes = doc.notes.filter(n => n !== note); noteSel.delete(note.id); }
         doc.touch(); commit();
       }
     } else if (tool.mode === 'charge') {
-      if (atom && !isAbbr(atom.el) && atom.el !== '*') { checkpoint(); atom.charge = Math.max(-3, Math.min(3, (atom.charge || 0) + tool.charge)); commit(); }
+      if (atom && !isAbbr(atom.el) && !isGeneric(atom.el) && atom.el !== '*') { checkpoint(); atom.charge = Math.max(-3, Math.min(3, (atom.charge || 0) + tool.charge)); commit(); }
+    } else if (tool.mode === 'plus') {
+      checkpoint(); doc.notes.push({ id: newId(), kind: 'plus', x: p.x, y: p.y }); commit();
+    } else if (tool.mode === 'text') {
+      if (note && (note.kind === 'text' || note.kind === 'arrow')) { openNoteEditor(note); return; }
+      checkpoint();
+      const nt = { id: newId(), kind: 'text', x: p.x, y: p.y, text: 'Label' };
+      doc.notes.push(nt); commit(); openNoteEditor(nt); return;
     }
   }
   hover = hitTest(p, e.pointerType !== 'mouse'); renderOverlay();
@@ -1334,17 +1765,30 @@ svg.addEventListener('pointerup', e => {
   finishDrag(e);
 });
 svg.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); pinch = null; drag = null; svg.classList.remove('panning'); renderOverlay(); });
-svg.addEventListener('pointerleave', () => { overCanvas = false; if (!drag) { hover = { atom: null, bond: null, group: null }; renderOverlay(); } });
+svg.addEventListener('pointerleave', () => { overCanvas = false; if (!drag) { hover = { atom: null, bond: null, group: null, note: null }; renderOverlay(); } });
 svg.addEventListener('wheel', e => {
   e.preventDefault();
   const k = e.ctrlKey ? 0.01 : 0.0015, dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
   zoomAt(spt(e), view.s * Math.exp(-dy * k));
 }, { passive: false });
 svg.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
-svg.addEventListener('dblclick', e => {
-  if (tool.mode !== 'select') return;
-  const h = hitTest(toWorld(spt(e)), false);
+svg.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  if (drag) { drag = null; svg.classList.remove('panning'); renderOverlay(); return; }
+  const pt = toWorld(spt(e)), h = hitTest(pt, false);
+  const nt = h.note || noteNear(pt.x, pt.y, 10 / view.s);
   if (h.atom) openLabelEditor(h.atom);
+  else if (h.group || groupNear(pt.x, pt.y, 12 / view.s)) openGroupEditor(h.group || groupNear(pt.x, pt.y, 12 / view.s));
+  else if (nt && (nt.kind === 'arrow' || nt.kind === 'text')) openNoteEditor(nt);
+  else setTool({ mode: 'select' });
+});
+svg.addEventListener('dblclick', e => {
+  const pt = toWorld(spt(e)), h = hitTest(pt, false);
+  if (h.atom) { openLabelEditor(h.atom); return; }
+  const g = h.group || groupNear(pt.x, pt.y, 16 / view.s);
+  if (g) { openGroupEditor(g); return; }
+  const nt = h.note || noteNear(pt.x, pt.y, 16 / view.s);
+  if (nt && (nt.kind === 'arrow' || nt.kind === 'text')) openNoteEditor(nt);
 });
 
 $('zoomIn').addEventListener('click', () => zoomAt(screenCenter(), view.s * 1.25));
@@ -1352,64 +1796,127 @@ $('zoomOut').addEventListener('click', () => zoomAt(screenCenter(), view.s / 1.2
 $('zoomPct').addEventListener('click', () => zoomAt(screenCenter(), 1));
 $('zoomFit').addEventListener('click', () => fitView());
 
-/* ---------- label editor ---------- */
-const labelInput = $('labelInput'); let editingAtom = null;
+/* ---------- label editor (atoms, groups & annotations) ---------- */
+const labelInput = $('labelInput'); let editingAtom = null, editingGroup = null, editingNote = null;
+function closeLabelEditor() {
+  editingAtom = null; editingGroup = null; editingNote = null;
+  if (document.activeElement === labelInput) labelInput.blur();
+  labelInput.hidden = true; labelInput.style.width = ''; labelInput.placeholder = '';
+}
 function openLabelEditor(a) {
-  editingAtom = a;
+  editingAtom = a; editingGroup = null; editingNote = null;
+  labelInput.style.width = '104px'; labelInput.placeholder = 'C, COOH, R…';
   labelInput.style.left = (a.x * view.s + view.tx) + 'px';
   labelInput.style.top = (a.y * view.s + view.ty) + 'px';
   labelInput.value = a.el === 'C' ? '' : a.el;
   labelInput.hidden = false; labelInput.focus(); labelInput.select();
+}
+function openGroupEditor(g) {
+  const G = groupGeometry(doc, g);
+  const p = G.nPos || viewCenter();
+  editingGroup = g; editingAtom = null; editingNote = null;
+  labelInput.style.width = '88px'; labelInput.placeholder = 'n, m, x…';
+  labelInput.style.left = (p.x * view.s + view.tx) + 'px';
+  labelInput.style.top = (p.y * view.s + view.ty) + 'px';
+  labelInput.value = g.label || 'n';
+  labelInput.hidden = false; labelInput.focus(); labelInput.select();
+}
+function openNoteEditor(nt) {
+  const p = nt.kind === 'arrow' ? { x: (nt.x1 + nt.x2) / 2, y: (nt.y1 + nt.y2) / 2 } : { x: nt.x, y: nt.y };
+  editingNote = nt; editingAtom = null; editingGroup = null;
+  labelInput.style.width = nt.kind === 'arrow' ? '220px' : '168px';
+  labelInput.placeholder = nt.kind === 'arrow' ? 'above | below (e.g. Ac2O | 180 °C)' : 'Caption text…';
+  labelInput.style.left = (p.x * view.s + view.tx) + 'px';
+  labelInput.style.top = (p.y * view.s + view.ty) + 'px';
+  labelInput.value = nt.kind === 'arrow' ? (nt.below ? `${nt.above || ''} | ${nt.below}` : (nt.above || '')) : (nt.text || '');
+  labelInput.hidden = false; labelInput.focus(); labelInput.select();
+}
+function normalizeGeneric(t) {
+  const m = t.match(/^(r\d*['′]*|ar\d*|x\d*|y|z|hal|pg|lg)$/i);
+  if (!m) return null;
+  const s = t.replace(/'/g, '′');
+  if (/^ar/i.test(s)) return 'Ar' + s.slice(2);
+  if (/^(hal|pg|lg)$/i.test(s)) return s[0].toUpperCase() + s.slice(1).toLowerCase();
+  return s[0].toUpperCase() + s.slice(1);
 }
 function resolveLabel(txt) {
   const t = txt.trim();
   if (!t) return 'C';
   if (t === '*') return '*';
   const lt = t.toLowerCase();
+  if (ABBR_ALIAS[lt]) return ABBR_ALIAS[lt];
   const key = Object.keys(ABBR).find(k => k.toLowerCase() === lt || (ABBR[k].l || '').toLowerCase() === lt);
   if (key) return key;
   const m = t.match(/^([A-Za-z][a-z]?)(H\d*)?$/);
   if (m) { const el = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(); if (ALL_EL.includes(el)) return el; }
+  const gen = normalizeGeneric(t);
+  if (gen && isGeneric(gen)) return gen;
   return null;
 }
 function commitLabel() {
-  if (!editingAtom) { labelInput.hidden = true; return; }
-  const a = editingAtom, raw = labelInput.value; editingAtom = null; labelInput.hidden = true;
+  if (editingGroup) {
+    const g = editingGroup, val = labelInput.value.trim() || 'n';
+    closeLabelEditor();
+    if (doc.groups.includes(g) && val !== (g.label || 'n')) { checkpoint(); g.label = val.slice(0, 16); commit(); }
+    return;
+  }
+  if (editingNote) {
+    const nt = editingNote, val = labelInput.value;
+    closeLabelEditor();
+    if (doc.notes && doc.notes.includes(nt)) {
+      checkpoint();
+      if (nt.kind === 'arrow') {
+        const parts = val.split('|');
+        nt.above = (parts[0] || '').trim();
+        nt.below = (parts.slice(1).join('|') || '').trim();
+      } else {
+        const trimmed = val.trim();
+        if (!trimmed) doc.notes = doc.notes.filter(x => x !== nt);
+        else nt.text = trimmed;
+      }
+      commit();
+    }
+    return;
+  }
+  if (!editingAtom) { closeLabelEditor(); return; }
+  const a = editingAtom, raw = labelInput.value;
+  closeLabelEditor();
   const r = resolveLabel(raw);
-  if (r === null) { toast(`“${raw}” isn't an element or a known abbreviation`); return; }
+  if (r === null) { toast(`“${raw}” isn't an element, group (e.g. COOH, OBn, OTs) or R/Ar label`); return; }
   if (r === a.el || !doc.atom(a.id)) return;
   if (isAbbr(r) && doc.deg(a) > 1) { toast(`${r} attaches by a single bond`); return; }
-  checkpoint(); a.el = r; if (isAbbr(r) || r === '*') a.charge = 0; doc.touch(); commit();
+  checkpoint(); a.el = r; if (isAbbr(r) || isGeneric(r) || r === '*') a.charge = 0; doc.touch(); commit();
 }
 labelInput.addEventListener('keydown', e => {
-  if (e.key === 'Enter') { e.preventDefault(); commitLabel(); svg.focus && svg.focus(); }
-  else if (e.key === 'Escape') { editingAtom = null; labelInput.hidden = true; }
+  if (e.key === 'Enter') { e.preventDefault(); commitLabel(); }
+  else if (e.key === 'Escape') { e.preventDefault(); closeLabelEditor(); }
   e.stopPropagation();
 });
 labelInput.addEventListener('blur', () => { if (!labelInput.hidden) commitLabel(); });
 
-/* ---------- clipboard ---------- */
+/* ---------- clipboard, transforms & clean-up ---------- */
 let clip = null, lastCopiedText = '', pasteN = 0, pendingPaste = null;
 function copySel(silent) {
-  if (!selection.size) { if (!silent) toast('Select atoms first (V tool, box-select)'); return false; }
+  if (!selection.size && !noteSel.size) { if (!silent) toast('Select items first (V tool, box-select)'); return false; }
   const ids = new Set(selection);
   const atoms = doc.atoms.filter(a => ids.has(a.id)).map(a => ({ ...a }));
   const bonds = doc.bonds.filter(b => ids.has(b.a) && ids.has(b.b)).map(b => ({ ...b }));
   const groups = doc.groups.filter(g => g.atoms.every(id => ids.has(id))).map(g => ({ ...g, atoms: [...g.atoms] }));
-  clip = { atoms, bonds, groups }; pasteN = 0;
+  const notes = (doc.notes || []).filter(n => noteSel.has(n.id)).map(n => ({ ...n }));
+  clip = { atoms, bonds, groups, notes }; pasteN = 0;
   if (!silent) {
     try {
-      lastCopiedText = toSmiles(chemGraph(new Mol(atoms.map(a => ({ ...a })), bonds.map(b => ({ ...b })), [])));
-      navigator.clipboard.writeText(lastCopiedText).catch(() => {});
+      lastCopiedText = atoms.length ? toSmiles(chemGraph(new Mol(atoms.map(a => ({ ...a })), bonds.map(b => ({ ...b })), []))) : '';
+      if (lastCopiedText) navigator.clipboard.writeText(lastCopiedText).catch(() => {});
     } catch (_) {}
-    toast(`Copied ${atoms.length} atom${atoms.length > 1 ? 's' : ''}`);
+    toast(`Copied ${atoms.length ? atoms.length + ' atom' + (atoms.length > 1 ? 's' : '') : notes.length + ' item' + (notes.length > 1 ? 's' : '')}`);
   }
   return true;
 }
 function bboxPts(pts) { const xs = pts.map(p => p.x), ys = pts.map(p => p.y); const x = Math.min(...xs), y = Math.min(...ys); return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }; }
 function selectNew(atoms) {
-  setTool({ mode: 'select' }); selection.clear(); atoms.forEach(a => selection.add(a.id));
-  if (!inView(atoms)) fitView(1.5);
+  setTool({ mode: 'select' }); selection.clear(); noteSel.clear(); atoms.forEach(a => selection.add(a.id));
+  if (atoms.length && !inView(atoms)) fitView(1.5);
 }
 function selAtoms() { return [...selection].map(id => doc.atom(id)).filter(Boolean); }
 function selCenter(at) { const bb = bboxPts(at); return { x: bb.x + bb.w / 2, y: bb.y + bb.h / 2, bb }; }
@@ -1428,6 +1935,63 @@ function flipSel(axis) {
   for (const b of doc.bonds) if (selection.has(b.a) && selection.has(b.b) && b.order === 1 && (b.stereo === 'w' || b.stereo === 'h')) b.stereo = b.stereo === 'w' ? 'h' : 'w';
   commit();
 }
+function alignSelectionY() {
+  const units = [];
+  for (const comp of components(doc)) {
+    if (comp.some(a => selection.has(a.id))) {
+      const ys = comp.map(a => a.y);
+      units.push({ cy: (Math.min(...ys) + Math.max(...ys)) / 2, move: dy => comp.forEach(a => { a.y += dy; }) });
+    }
+  }
+  if (doc.notes) for (const nt of doc.notes) if (noteSel.has(nt.id)) {
+    const cy = nt.kind === 'arrow' ? (nt.y1 + nt.y2) / 2 : nt.y;
+    units.push({ cy, move: dy => { if (nt.kind === 'arrow') { nt.y1 += dy; nt.y2 += dy; } else nt.y += dy; } });
+  }
+  if (units.length < 2) { toast('Select 2 or more molecules, arrows or + signs to align'); return; }
+  const targetY = units.reduce((s, u) => s + u.cy, 0) / units.length;
+  checkpoint();
+  units.forEach(u => u.move(targetY - u.cy));
+  commit();
+  toast('Aligned horizontally');
+}
+async function cleanStructure(onlySel) {
+  if (!doc.atoms.length) { toast('Draw a structure first'); return; }
+  let O;
+  try { if (!(window.OCL && window.OCL.Molecule)) toast('Loading the layout engine…'); O = await loadOCL(); }
+  catch (_) { toast("2D clean-up needs OpenChemLib, which couldn't load."); return; }
+  const M = O.Molecule;
+  const allComps = components(doc);
+  const targets = (onlySel && selection.size >= 2) ? allComps.filter(c => c.some(a => selection.has(a.id))) : allComps;
+  const valid = targets.filter(c => c.length >= 2);
+  if (!valid.length) { toast('Need at least 2 bonded atoms to clean up'); return; }
+  checkpoint();
+  for (const comp of valid) {
+    const cSet = new Set(comp.map(a => a.id));
+    const cBonds = doc.bonds.filter(b => cSet.has(b.a) && cSet.has(b.b));
+    const origBb = bboxPts(comp), origCx = origBb.x + origBb.w / 2, origCy = origBb.y + origBb.h / 2;
+    const m = new M(comp.length, cBonds.length);
+    const idxMap = new Map();
+    comp.forEach(a => {
+      const special = isAbbr(a.el) || isGeneric(a.el) || a.el === '*';
+      const idx = m.addAtom(special ? 54 : (ATOMIC_NO[a.el] || 6));
+      if (!special && a.charge) m.setAtomCharge(idx, a.charge);
+      idxMap.set(a.id, idx);
+    });
+    for (const b of cBonds) {
+      const bt = b.order === 2 ? (M.cBondTypeDouble || 2) : b.order === 3 ? (M.cBondTypeTriple || 4)
+        : b.stereo === 'w' ? (M.cBondTypeUp || 257) : b.stereo === 'h' ? (M.cBondTypeDown || 129) : (M.cBondTypeSingle || 1);
+      m.addBond(idxMap.get(b.a), idxMap.get(b.b), bt);
+      delete b.side;
+    }
+    m.inventCoordinates();
+    const k = L / (m.getAverageBondLength() || 1);
+    const pts = comp.map(a => { const i = idxMap.get(a.id); return { x: m.getAtomX(i) * k, y: m.getAtomY(i) * k }; });
+    const nb = bboxPts(pts), ncx = nb.x + nb.w / 2, ncy = nb.y + nb.h / 2;
+    comp.forEach((a, idx) => { a.x = pts[idx].x - ncx + origCx; a.y = pts[idx].y - ncy + origCy; });
+  }
+  doc.touch(); commit();
+  toast('2D geometry cleaned up — Undo restores previous layout');
+}
 function rotHandle() {
   if (tool.mode !== 'select' || selection.size < 2) return null;
   const at = selAtoms(); if (at.length < 2) return null;
@@ -1436,33 +2000,88 @@ function rotHandle() {
 }
 document.getElementById('selbar').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.rot) rotateSel(+b.dataset.rot); else if (b.dataset.flip) flipSel(b.dataset.flip);
+  if (b.dataset.rot) rotateSel(+b.dataset.rot);
+  else if (b.dataset.flip) flipSel(b.dataset.flip);
+  else if (b.dataset.act === 'alignY') alignSelectionY();
+  else if (b.dataset.act === 'clean') cleanStructure(true);
 });
 let overRot = false;
 function pasteClip(at) {
-  if (!clip || !clip.atoms.length) return;
+  if (!clip || (!clip.atoms.length && !(clip.notes && clip.notes.length))) return;
   checkpoint(); pasteN++;
-  const bb = bboxPts(clip.atoms), map = new Map();
+  const refPts = [
+    ...clip.atoms,
+    ...(clip.notes || []).map(n => n.kind === 'arrow' ? { x: (n.x1 + n.x2) / 2, y: (n.y1 + n.y2) / 2 } : { x: n.x, y: n.y })
+  ];
+  const bb = bboxPts(refPts), map = new Map();
   const dx = at ? at.x - (bb.x + bb.w / 2) : 24 * pasteN, dy = at ? at.y - (bb.y + bb.h / 2) : 24 * pasteN;
   const na = clip.atoms.map(a => { const n = { ...a, id: newId(), x: a.x + dx, y: a.y + dy }; map.set(a.id, n.id); return n; });
   doc.atoms.push(...na);
   doc.bonds.push(...clip.bonds.map(b => ({ ...b, id: newId(), a: map.get(b.a), b: map.get(b.b) })));
   doc.groups.push(...clip.groups.map(g => ({ ...g, id: newId(), atoms: g.atoms.map(id => map.get(id)) })));
-  doc.touch(); selectNew(na); commit();
+  const nn = (clip.notes || []).map(nt => nt.kind === 'arrow'
+    ? { ...nt, id: newId(), x1: nt.x1 + dx, y1: nt.y1 + dy, x2: nt.x2 + dx, y2: nt.y2 + dy }
+    : { ...nt, id: newId(), x: nt.x + dx, y: nt.y + dy });
+  doc.notes.push(...nn);
+  doc.touch();
+  setTool({ mode: 'select' }); selection.clear(); noteSel.clear();
+  na.forEach(a => selection.add(a.id)); nn.forEach(n => noteSel.add(n.id));
+  if (na.length && !inView(na)) fitView(1.5);
+  commit();
 }
 function deleteSelection() {
-  if (!selection.size) return;
-  checkpoint(); [...selection].map(id => doc.atom(id)).filter(Boolean).forEach(removeAtom); commit();
+  if (!selection.size && !noteSel.size) return;
+  checkpoint();
+  [...selection].map(id => doc.atom(id)).filter(Boolean).forEach(removeAtom);
+  if (noteSel.size && doc.notes) { doc.notes = doc.notes.filter(n => !noteSel.has(n.id)); noteSel.clear(); }
+  commit();
 }
-const looksLikeSmiles = t => t.length < 4000 && /^[A-Za-z0-9@+\-\[\]()=#$%\\\/.*:]+$/.test(t) && /[A-Za-z*]/.test(t);
+function importMolText(text) {
+  const parsed = parseMolfile(text, newId);
+  if (!parsed || !parsed.atoms.length) { toast("Couldn't read that MOL/SDF block"); return false; }
+  const bb = bboxPts(parsed.atoms), ext = extent(doc);
+  const c = ext ? { x: ext.x + ext.w + 2 * L + bb.w / 2, y: ext.y + ext.h / 2 } : viewCenter();
+  checkpoint();
+  parsed.atoms.forEach(a => { a.x = a.x - bb.x - bb.w / 2 + c.x; a.y = a.y - bb.y - bb.h / 2 + c.y; });
+  doc.atoms.push(...parsed.atoms); doc.bonds.push(...parsed.bonds);
+  const stars = parsed.atoms.filter(a => a.el === '*');
+  if (stars.length === 2) doc.groups.push({ id: newId(), atoms: parsed.atoms.filter(a => a.el !== '*').map(a => a.id), label: 'n' });
+  doc.touch(); selectNew(parsed.atoms); commit();
+  toast('MOL structure imported — drag to move');
+  return true;
+}
+function importProjectJson(text) {
+  try {
+    const o = JSON.parse(text);
+    if (!o || !Array.isArray(o.atoms)) return false;
+    checkpoint();
+    doc = new Mol(o.atoms, o.bonds || [], o.groups || [], o.notes || []);
+    let maxId = o.nextId || 1;
+    [...doc.atoms, ...doc.bonds, ...doc.groups, ...doc.notes].forEach(x => { if (x && x.id >= maxId) maxId = x.id + 1; });
+    nextId = maxId;
+    selection.clear(); noteSel.clear(); doc.touch(); commit(); fitView(1.2);
+    toast('Project loaded');
+    return true;
+  } catch (_) { return false; }
+}
+const looksLikeSmiles = t => t.length < 4000 && !/\s/.test(t) && /^[A-Za-z0-9@+\-\[\]()=#$%\\\/.*:]+$/.test(t) && /[A-Za-z*]/.test(t);
+function handleImportedText(raw) {
+  const text = (raw || '').trim();
+  if (!text) return false;
+  if (text.startsWith('{') && importProjectJson(text)) return true;
+  if (text.includes('V2000') && importMolText(text)) return true;
+  const firstToken = text.split(/\r?\n/)[0].trim().split(/\s+/)[0];
+  if (firstToken && looksLikeSmiles(firstToken)) { importSmiles(firstToken); return true; }
+  return false;
+}
 document.addEventListener('paste', e => {
   if (e.target.closest && e.target.closest('input, textarea')) return;
   const text = ((e.clipboardData && e.clipboardData.getData('text/plain')) || '').trim();
   clearTimeout(pendingPaste); pendingPaste = null; e.preventDefault();
   const at = overCanvas ? lastWorld : null;
   if (clip && text && text === lastCopiedText) { pasteClip(at); return; }
-  if (text && looksLikeSmiles(text)) { importSmiles(text); return; }
-  if (clip) pasteClip(at); else if (text) toast("The clipboard text isn't a SMILES string");
+  if (text && handleImportedText(text)) return;
+  if (clip) pasteClip(at); else if (text) toast("Clipboard text isn't a valid SMILES, MOL (V2000) or JSON project");
 });
 
 /* ---------- SMILES import (OpenChemLib layout, loaded on first use) ---------- */
@@ -1524,8 +2143,8 @@ async function importSmiles(raw) {
   doc.touch(); selectNew(atoms); commit();
   toast(stars.length === 2 ? 'Drawn as a repeat unit with brackets' : 'Structure drawn — drag to move it');
 }
-$('smilesGo').addEventListener('click', () => importSmiles($('smilesIn').value));
-$('smilesIn').addEventListener('keydown', e => { if (e.key === 'Enter') importSmiles($('smilesIn').value); });
+$('smilesGo').addEventListener('click', () => { blurInputs(); importSmiles($('smilesIn').value); });
+$('smilesIn').addEventListener('keydown', e => { if (e.key === 'Enter') { $('smilesIn').blur(); importSmiles($('smilesIn').value); } });
 
 /* ---------- library ---------- */
 let libTab = 'monomers';
@@ -1585,32 +2204,47 @@ document.addEventListener('keydown', e => {
   if (k === ' ' && (overCanvas || e.target === document.body)) { e.preventDefault(); if (!spaceDown) { spaceDown = true; svg.classList.add('space'); } return; }
   if (mod && lk === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && lk === 'y') { e.preventDefault(); redo(); return; }
-  if (mod && lk === 'a') { e.preventDefault(); setTool({ mode: 'select' }); doc.atoms.forEach(a => selection.add(a.id)); renderOverlay(); return; }
-  if (mod && lk === 'c') { if (selection.size) { e.preventDefault(); copySel(false); } return; }
-  if (mod && lk === 'x') { if (selection.size) { e.preventDefault(); copySel(false); deleteSelection(); } return; }
+  if (mod && lk === 'a') { e.preventDefault(); setTool({ mode: 'select' }); doc.atoms.forEach(a => selection.add(a.id)); (doc.notes || []).forEach(n => noteSel.add(n.id)); renderOverlay(); return; }
+  if (mod && lk === 'c') { if (selection.size || noteSel.size) { e.preventDefault(); copySel(false); } return; }
+  if (mod && lk === 'x') { if (selection.size || noteSel.size) { e.preventDefault(); copySel(false); deleteSelection(); } return; }
   if (mod && lk === 'd') { e.preventDefault(); if (copySel(true)) pasteClip(null); return; }
   if (mod && lk === 'v') { clearTimeout(pendingPaste); pendingPaste = setTimeout(() => { pendingPaste = null; if (clip) pasteClip(overCanvas ? lastWorld : null); }, 150); return; }
   if (mod || e.altKey) return;
-  if (k === 'Escape') { selection.clear(); renderOverlay(); return; }
+  if (k === 'Escape') { selection.clear(); if (window.clearNoteSel) window.clearNoteSel(); if (tool.mode !== 'select') setTool({ mode: 'select' }); else renderOverlay(); return; }
   if (lk === 'r' && tool.mode === 'select' && selection.size >= 2) { e.preventDefault(); rotateSel(e.shiftKey ? -15 : 15); return; }
   if (k === 'Delete' || k === 'Backspace') {
     e.preventDefault();
-    if (selection.size) deleteSelection();
+    if (selection.size || (window.hasNoteSel && window.hasNoteSel())) deleteSelection();
     else if (hover.atom) { checkpoint(); removeAtom(hover.atom); commit(); }
     else if (hover.bond) { checkpoint(); removeBond(hover.bond); commit(); }
     else if (hover.group) { checkpoint(); doc.groups = doc.groups.filter(g => g !== hover.group); commit(); }
+    else if (hover.note) { checkpoint(); doc.notes = doc.notes.filter(n => n !== hover.note); commit(); }
     return;
   }
   if (hover.atom) {
     if (k === 'Enter') { e.preventDefault(); openLabelEditor(hover.atom); return; }
     if (EL_KEYS[lk]) { checkpoint(); hover.atom.el = EL_KEYS[lk]; if (lk === '*') hover.atom.charge = 0; doc.touch(); commit(); return; }
-    if ((k === '+' || k === '=' || k === '-' || k === '_') && !isAbbr(hover.atom.el) && hover.atom.el !== '*') {
+    if ((k === '+' || k === '=' || k === '-' || k === '_') && !isAbbr(hover.atom.el) && !isGeneric(hover.atom.el) && hover.atom.el !== '*') {
       checkpoint(); const s = (k === '+' || k === '=') ? 1 : -1;
       hover.atom.charge = Math.max(-3, Math.min(3, (hover.atom.charge || 0) + s)); commit(); return;
     }
     return;
   }
-  if (hover.bond) { if ('123'.includes(k)) { checkpoint(); hover.bond.order = +k; hover.bond.stereo = ''; doc.touch(); commit(); } return; }
+  if (hover.group && k === 'Enter') { e.preventDefault(); openGroupEditor(hover.group); return; }
+  if (hover.note && k === 'Enter' && (hover.note.kind === 'arrow' || hover.note.kind === 'text')) { e.preventDefault(); openNoteEditor(hover.note); return; }
+  if (k === 'Enter' && noteSel.size === 1) {
+    const nt = (doc.notes || []).find(n => noteSel.has(n.id));
+    if (nt && (nt.kind === 'arrow' || nt.kind === 'text')) { e.preventDefault(); openNoteEditor(nt); return; }
+  }
+  if (hover.bond) {
+    if ('123'.includes(k)) {
+      checkpoint();
+      if (k === '2' && hover.bond.order === 2 && !hover.bond.stereo) cycleDoubleSide(hover.bond);
+      else { hover.bond.order = +k; hover.bond.stereo = ''; delete hover.bond.side; }
+      doc.touch(); commit();
+    }
+    return;
+  }
   if (k === '+' || k === '=') zoomAt(screenCenter(), view.s * 1.25);
   else if (k === '-' || k === '_') zoomAt(screenCenter(), view.s / 1.25);
   else if (k === '0') fitView();
@@ -1623,21 +2257,36 @@ document.addEventListener('keydown', e => {
 document.addEventListener('keyup', e => { if (e.key === ' ') { spaceDown = false; svg.classList.remove('space'); } });
 window.addEventListener('blur', () => { spaceDown = false; svg.classList.remove('space'); });
 
-/* ---------- header actions ---------- */
+/* ---------- header & display actions ---------- */
 $('undoBtn').addEventListener('click', undo);
 $('redoBtn').addEventListener('click', redo);
+$('cleanBtn').addEventListener('click', () => { blurInputs(); cleanStructure(selection.size >= 2); });
+$('openBtn').addEventListener('click', () => { blurInputs(); $('fileIn').value = ''; $('fileIn').click(); });
+$('fileIn').addEventListener('change', e => {
+  const file = e.target.files && e.target.files[0]; if (!file) return;
+  const r = new FileReader();
+  r.onload = () => { if (!handleImportedText(String(r.result || ''))) toast(`Couldn't read "${file.name}" — expected .mol, .sdf, .smi or .json`); };
+  r.readAsText(file);
+});
 const clearBtn = $('clearBtn'); let clearArm = null;
 clearBtn.addEventListener('click', () => {
-  if (!doc.atoms.length) return;
+  blurInputs();
+  if (!doc.atoms.length && !(doc.notes && doc.notes.length)) return;
   if (!clearArm) {
     clearBtn.textContent = 'Click again to clear'; clearBtn.classList.add('danger');
-    clearArm = setTimeout(() => { clearArm = null; clearBtn.textContent = 'Clear'; clearBtn.classList.remove('danger'); }, 3000);
+    clearArm = setTimeout(() => { clearArm = null; clearBtn.textContent = 'Clear'; clearBtn.classList.remove('danger'); }, 3500);
     return;
   }
   clearTimeout(clearArm); clearArm = null; clearBtn.textContent = 'Clear'; clearBtn.classList.remove('danger');
-  checkpoint(); doc = new Mol(); selection.clear(); commit(); toast('Sheet cleared — Undo brings it back');
+  checkpoint(); doc = new Mol(); selection.clear(); noteSel.clear(); commit(); toast('Sheet cleared — Undo brings it back');
 });
 $('colorToggle').addEventListener('change', e => { colorOn = e.target.checked; commit(); renderLibrary(); });
+function applyTheme(dark) {
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  $('darkToggle').checked = dark;
+  try { localStorage.setItem('kekule-pad-theme', dark ? 'dark' : 'light'); } catch (_) {}
+}
+$('darkToggle').addEventListener('change', e => applyTheme(e.target.checked));
 
 /* ---------- export ---------- */
 const modal = $('exportModal');
@@ -1667,7 +2316,8 @@ function buildPng() {
   });
 }
 function openModal() {
-  if (!doc.atoms.length) { toast('Draw something first'); return; }
+  blurInputs();
+  if (!doc.atoms.length && !(doc.notes && doc.notes.length)) { toast('Draw something first'); return; }
   $('fallbackWrap').hidden = true; modal.hidden = false; buildPng(); $('closeExport').focus();
 }
 function closeModal() { modal.hidden = true; }
@@ -1685,8 +2335,11 @@ function copyText(text, label) {
   catch (_) { showFallback(text); }
 }
 const currentSmiles = () => doc.atoms.length ? toSmiles(chemGraph(doc)) : '';
+const currentMol = () => doc.atoms.length ? toMolfile(doc) : '';
 $('copySmiles').addEventListener('click', () => copyText(currentSmiles(), 'SMILES'));
 $('copySmiles2').addEventListener('click', () => copyText(currentSmiles(), 'SMILES'));
+$('copyMol').addEventListener('click', () => copyText(currentMol(), 'MOL (V2000)'));
+$('copyMol2').addEventListener('click', () => copyText(currentMol(), 'MOL (V2000)'));
 $('copySvg').addEventListener('click', () => copyText(exportSVG($('whiteBg').checked), 'SVG'));
 $('copySvg2').addEventListener('click', () => copyText(exportSVG(false), 'SVG'));
 $('copyPng').addEventListener('click', () => {
@@ -1706,6 +2359,14 @@ $('dlSvg').addEventListener('click', () => {
   const s = exportSVG($('whiteBg').checked); if (!s) return;
   const u = URL.createObjectURL(new Blob([s], { type: 'image/svg+xml' })); download(u, 'structure.svg'); setTimeout(() => URL.revokeObjectURL(u), 4000);
 });
+$('dlMol').addEventListener('click', () => {
+  const m = currentMol(); if (!m) { toast('No chemical structure to export as MOL'); return; }
+  const u = URL.createObjectURL(new Blob([m], { type: 'chemical/x-mdl-molfile' })); download(u, 'structure.mol'); setTimeout(() => URL.revokeObjectURL(u), 4000);
+});
+$('dlJson').addEventListener('click', () => {
+  const s = snapshot();
+  const u = URL.createObjectURL(new Blob([s], { type: 'application/json' })); download(u, 'kekule-pad-project.json'); setTimeout(() => URL.revokeObjectURL(u), 4000);
+});
 let toastT = null;
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.hidden = false;
@@ -1714,6 +2375,12 @@ function toast(msg) {
 
 /* ---------- boot ---------- */
 function boot() {
+  try {
+    const savedTheme = localStorage.getItem('kekule-pad-theme');
+    const isDark = savedTheme ? savedTheme === 'dark' : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+    $('darkToggle').checked = !!isDark;
+  } catch (_) {}
   let loaded = false;
   const want = new URLSearchParams(location.search).get('t');
   const tpl = want && TEMPLATES.find(t => t.k.toLowerCase() === want.toLowerCase());
@@ -1726,7 +2393,10 @@ function boot() {
     const raw = localStorage.getItem(STORE) || localStorage.getItem('kekule-pad-v1');
     if (raw) {
       const o = JSON.parse(raw);
-      if (o && Array.isArray(o.atoms) && o.atoms.length) { doc = new Mol(o.atoms, o.bonds || [], o.groups || []); nextId = o.nextId || 1; loaded = true; }
+      if (o && ((Array.isArray(o.atoms) && o.atoms.length) || (Array.isArray(o.notes) && o.notes.length))) {
+        doc = new Mol(o.atoms || [], o.bonds || [], o.groups || [], o.notes || []);
+        nextId = o.nextId || 1; loaded = true;
+      }
     }
   } catch (_) {}
   if (!loaded) buildAspirin(0, 40);
