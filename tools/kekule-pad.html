@@ -4,18 +4,18 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kekulé Pad — Chemical Structure Sketcher</title>
-<meta name="description" content="A free, browser-based ChemDraw-style sketcher for organic and polymer chemists: draw skeletal structures, copolymer [ ]m/[ ]n repeat units, and reaction schemes with live formula, exact mass, MW, elemental analysis, stereo SMILES, 2D Clean Up, and MOL/SVG/3× PNG export.">
+<meta name="description" content="A free, browser-based ChemDraw-style sketcher for organic and polymer chemists: draw skeletal structures, copolymer [ ]m/[ ]n repeat units, and reaction schemes with live formula, exact mass, MW, elemental analysis, stereo SMILES, one-click Auto-Align, and MOL/SVG/3× PNG export.">
 <meta name="author" content="Jinyoung Kim">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ajinyoung-kim.github.io/tools/kekule-pad.html">
 <meta property="og:title" content="Kekulé Pad — Chemical &amp; Polymer Structure Sketcher">
-<meta property="og:description" content="Browser-based chemical structure sketcher with built-in polyimide monomer library, copolymer [ ]m/[ ]n repeat-unit MW analysis, reaction schemes, one-click 2D Clean Up, and SMILES / MOL (V2000) / SVG / 3× PNG export.">
+<meta property="og:description" content="Browser-based chemical structure sketcher with built-in polyimide monomer library, copolymer [ ]m/[ ]n repeat-unit MW analysis, reaction schemes, one-click Auto-Align, and SMILES / MOL (V2000) / SVG / 3× PNG export.">
 <meta property="og:image" content="https://ajinyoung-kim.github.io/tools/kekule-pad-preview.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="760">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Kekulé Pad — Chemical &amp; Polymer Structure Sketcher">
-<meta name="twitter:description" content="Free browser-based ChemDraw-style sketcher with polyimide monomer library, copolymer repeat-unit MW, 2D Clean Up, reaction schemes, and MOL/SMILES/SVG/PNG export.">
+<meta name="twitter:description" content="Free browser-based ChemDraw-style sketcher with polyimide monomer library, copolymer repeat-unit MW, Auto-Align, reaction schemes, and MOL/SMILES/SVG/PNG export.">
 <meta name="twitter:image" content="https://ajinyoung-kim.github.io/tools/kekule-pad-preview.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -255,10 +255,10 @@ textarea#fallback { width: 100%; min-height: 90px; font-family: var(--f-data); f
     <div class="actions">
       <button class="btn" id="undoBtn" title="Undo (Ctrl+Z)">Undo</button>
       <button class="btn" id="redoBtn" title="Redo (Ctrl+Shift+Z)">Redo</button>
-      <button class="btn" id="cleanBtn" title="Clean up 2D bond lengths and angles (OpenChemLib)">Clean Up</button>
+      <button class="btn" id="cleanBtn" title="Auto-align bond geometry, horizontal angle (0°), and row layout">Align</button>
       <button class="btn" id="openBtn" title="Open a .mol, .sdf, .smi or .json project file">Open</button>
       <input id="fileIn" type="file" accept=".mol,.sdf,.json,.smi,.txt" hidden>
-      <button class="btn" id="clearBtn">Clear</button>
+      <button class="btn" id="clearBtn" title="Clear the entire sheet">Clear</button>
       <button class="btn primary" id="exportBtn">Export</button>
     </div>
   </header>
@@ -366,8 +366,7 @@ textarea#fallback { width: 100%; min-height: 90px; font-family: var(--f-data); f
           <button data-rot="180" title="Rotate 180°">180°</button>
           <button data-flip="h" title="Flip left–right (wedges are swapped so stereochemistry is kept)">Flip ↔</button>
           <button data-flip="v" title="Flip top–bottom (wedges are swapped so stereochemistry is kept)">Flip ↕</button>
-          <button data-act="alignY" title="Align selected fragments, arrows and labels horizontally">Align ↕</button>
-          <button data-act="clean" title="Clean up 2D geometry of selected structure">Clean 2D</button>
+          <button data-act="clean" title="Auto-align bond geometry, horizontal angle (0°), and row layout">Align</button>
         </div>
         <div class="zoombar">
           <button id="zoomOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
@@ -1410,7 +1409,7 @@ function updateStatus() {
   else if (hover.bond) h = 'Bond: press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> to set order (<kbd>2</kbd> again flips double-bond side), <kbd>Del</kbd> to remove.';
   else if (hover.group) h = tool.mode === 'erase' ? 'Click to remove these brackets (the atoms stay).' : 'Click to select repeat unit, or double-click / press <kbd>Enter</kbd> to edit subscript (m, n, x, y…).';
   else if (hover.note) h = tool.mode === 'erase' ? 'Click to remove this annotation.' : hover.note.kind === 'arrow' ? 'Arrow: double-click or press <kbd>Enter</kbd> to add reagents (above | below), drag to move, <kbd>Del</kbd> to remove.' : 'Annotation: double-click or press <kbd>Enter</kbd> to edit text, drag to move, <kbd>Del</kbd> to remove.';
-  else if (tool.mode === 'select' && (selection.size >= 2 || noteSel.size >= 1)) h = 'Drag to move, use top-left bar to rotate, flip, <b>Align ↕</b> horizontally, or <b>Clean 2D</b>. Press <kbd>Esc</kbd> to deselect.';
+  else if (tool.mode === 'select' && (selection.size >= 2 || noteSel.size >= 1)) h = 'Drag to move, or use the top-left bar to rotate, flip, or <b>Align</b> geometry, angle &amp; row position. Press <kbd>Esc</kbd> to deselect.';
   else if (tool.mode === 'bond' && tool.stereo) h = {
     w: 'Wedge: the narrow end starts at the atom you click or drag from. Click an existing wedge to flip it.',
     h: 'Hashed wedge: the narrow end starts at the atom you click or drag from. Click it again to flip.',
